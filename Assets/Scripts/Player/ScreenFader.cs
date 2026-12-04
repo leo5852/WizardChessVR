@@ -115,6 +115,13 @@ namespace WizardChess.Player
             quad.gameObject.SetActive(false);
         }
 
+        /// <summary>진행 중인 블링크와 상관없이 즉시 화면을 밝게 한다.</summary>
+        public void ClearImmediate()
+        {
+            SetAlpha(0f);
+            if (quad != null) quad.gameObject.SetActive(false);
+        }
+
         void SetAlpha(float a)
         {
             alpha = Mathf.Clamp01(a);

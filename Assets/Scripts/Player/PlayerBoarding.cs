@@ -186,6 +186,20 @@ namespace WizardChess.Player
             return true;
         }
 
+        /// <summary>
+        /// 블링크 없이 즉시 내려서 처음 상태로 돌린다. 개발자 도구가 판을 통째로 바꿀 때 쓴다.
+        /// </summary>
+        public void ResetImmediate()
+        {
+            StopAllCoroutines();
+            if (IsBoarded) RestoreRig();
+            IsTransitioning = false;
+            WasBoardedBeforeMove = false;
+            PreMoveBoardedX = PreMoveBoardedY = -1;
+            if (fader != null) fader.ClearImmediate();
+            if (hint != null) hint.Hide();
+        }
+
         /// <summary>내려서 원래 자리(지휘 위치)로 돌아간다.</summary>
         public void Unboard()
         {

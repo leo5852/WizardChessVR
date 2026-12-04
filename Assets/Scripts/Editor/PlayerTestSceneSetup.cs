@@ -53,6 +53,7 @@ namespace WizardChess.EditorTools
             var input = Ensure<BoardingInput>(go);
             var gesture = Ensure<SwingGestureDetector>(go);
             var capture = Ensure<CaptureCinematic>(go);
+            var dev = Ensure<WizardChess.DevTools.DevBoardTools>(go);
 
             var flow = Object.FindAnyObjectByType<GameFlow>();
             var view = Object.FindAnyObjectByType<BoardView>();
@@ -73,6 +74,10 @@ namespace WizardChess.EditorTools
             Set(gesture, "boarding", boarding);
             Set(capture, "boarding", boarding);
             Set(capture, "gesture", gesture);
+            Set(dev, "gameFlow", flow);
+            Set(dev, "boardView", view);
+            Set(dev, "inputAdapter", adapter);
+            Set(dev, "boarding", boarding);
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);

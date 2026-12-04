@@ -39,6 +39,15 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 ## 무기 모델을 넣을 때
 `PlayerBoarding > Weapons`에 프리팹을 넣는다. 실제 크기(m)로 만들고, 손잡이를 원점에, 날 끝을 +Z로. 콜라이더·Rigidbody·Grab Interactable은 자동으로 제거된다.
 
+## 개발자 도구 (체스판 편집)
+메뉴 **WizardChess > 개발자 도구 (체스판 편집)**. 씬에 `DevBoardTools`가 있어야 한다(테스트 씬 메뉴가 붙여 줌, 없으면 창의 버튼으로 추가).
+- **Play 전**: 프리셋을 고르거나 판을 직접 그려서 "이 배치로 게임 시작" → 씬에 저장(Ctrl+S).
+- **Play 중**: "지금 판에 적용"으로 판 통째로 교체, "현재 게임 판 가져오기", 합법수 버튼으로 내 수 바로 두기, 칸 입력으로 탑승/하차.
+- **AI 수 직접 고르기**: 켜면 AI 차례에 멈추고 창에 AI의 합법수가 버튼으로 나온다. "AI에게 맡기기"로 원래 AI에 넘김.
+- 단축키(Play 중): **F9** 시작 배치로 리셋, **F10** AI 수동 모드 켜기/끄기.
+- 프리셋: 표준 시작, 처치 연습(기물 5종 모두 바로 캡처 가능), 내 기물이 잡힘, 걷기 이동(킹), 체크메이트 한 수 전, 승진 직전, 캐슬링, 앙파상.
+- GameFlow·BoardView에 판을 바꾸는 공개 함수가 없어 리플렉션으로 내부 값을 바꾼다. 개발 전용이며 릴리스 빌드에서는 꺼진다. GameFlow에 공식 함수가 생기면 `DevBoardTools.Restart`만 교체하면 된다.
+
 ## BoardView 관련 메모 (개발 2와 공유)
 - 연출은 동시에 시작되고 BoardView는 이동 0.4초 뒤 잡힌 기물을 지운다. `CaptureCinematic`은 시작할 때 잡힌 기물을 끄고 똑같은 대역을 세워 연출하므로 BoardView 수정이 필요 없다.
 - BoardView에 `SquareSize`, `GetSquareWorldPosition`, `TryWorldToSquare`, `GetPieceObject`가 공개되면 `BoardGeometry` 안쪽만 그 함수로 바꾸면 된다.
