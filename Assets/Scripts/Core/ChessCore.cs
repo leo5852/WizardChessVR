@@ -196,6 +196,51 @@ namespace WizardChess.Core
             return b;
         }
 
+        /// <summary>
+        /// 형식은 맞지만 둘 수 없는 배치인지 본다. 문제가 없으면 null, 있으면 이유.
+        /// </summary>
+        /// <remarks>
+        /// 킹이 하나씩인지, 끝줄에 폰이 없는지, 차례가 아닌 쪽이 체크가 아닌지,
+        /// 앙파상 칸이 "상대 폰이 방금 두 칸 전진했다"는 배치와 맞는지 본다.
+        /// 앙파상 칸이 맞기만 하면, 그 칸을 잡을 수 있는 폰이 없어도 허용한다(FEN은 두 칸 전진 뒤 늘 칸을 적는다).
+        /// </remarks>
+        public string Validate()
+        {
+            int whiteKings = 0, blackKings = 0;
+            for (int x = 0; x < 8; x++)
+                for (int y = 0; y < 8; y++)
+                {
+                    Piece p = squares[x, y];
+                    if (p.Type == PieceType.King)
+                    {
+                        if (p.Color == PieceColor.White) whiteKings++; else blackKings++;
+                    }
+                    if (p.Type == PieceType.Pawn && (y == 0 || y == 7))
+                        return "폰이 1랭크나 8랭크에 있음 (" + SquareName(x, y) + ")";
+                }
+            if (whiteKings != 1 || blackKings != 1)
+                return "킹이 백 " + whiteKings + "개, 흑 " + blackKings + "개 (각각 하나여야 함)";
+            if (IsInCheck(SideToMove.Opponent()))
+                return "차례가 아닌 쪽이 체크 상태";
+
+            if (EnPassantX >= 0)
+            {
+                // 방금 두 칸 전진한 쪽 = 차례가 아닌 쪽
+                PieceColor mover = SideToMove.Opponent();
+                int dir = mover == PieceColor.White ? 1 : -1;
+                int epRank = mover == PieceColor.White ? 2 : 5;            // 지나간 칸: 3랭크 또는 6랭크
+                int x = EnPassantX;
+                string name = SquareName(EnPassantX, EnPassantY);
+                if (EnPassantY != epRank)
+                    return "앙파상 칸 " + name + "이 차례와 맞지 않음";
+                if (!squares[x, epRank].IsEmpty || !squares[x, epRank - dir].IsEmpty)
+                    return "앙파상 칸 " + name + "이나 그 출발 칸이 비어 있지 않음";
+                if (!IsPiece(x, epRank + dir, PieceType.Pawn, mover))
+                    return "앙파상 칸 " + name + " 앞에 두 칸 전진한 폰이 없음";
+            }
+            return null;
+        }
+
         public Board Clone()
         {
             var b = (Board)MemberwiseClone();

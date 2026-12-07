@@ -553,6 +553,12 @@ namespace WizardChess
         [ContextMenu("디버그/기물 수 출력")]
         public void DebugLogPieceCount()
         {
+            // Edit 모드에서는 GameFlow.Awake가 돌지 않아 보드가 없다
+            if (!Application.isPlaying)
+            {
+                Debug.LogWarning("[WizardChess 디버그] Play 중에만 쓸 수 있어요");
+                return;
+            }
             int objects = 0, inArray = 0, onBoard = 0;
             foreach (Transform child in transform)
                 if (child.GetComponent<BoardCell>() != null && !child.name.StartsWith("Square_")) objects++;

@@ -154,7 +154,7 @@ namespace WizardChess
                 Debug.LogError("[WizardChess] 잘못된 FEN이라 새 판을 시작하지 못했습니다: " + fen + "\n" + e.Message);
                 return false;
             }
-            string invalid = ValidatePosition(next);
+            string invalid = next.Validate();
             if (invalid != null)
             {
                 Debug.LogError("[WizardChess] 둘 수 없는 배치라 새 판을 시작하지 못했습니다: " + invalid + "\n" + fen);
@@ -194,28 +194,6 @@ namespace WizardChess
             EndGame(playerColor == PieceColor.White ? GameResult.BlackWins : GameResult.WhiteWins,
                     GameEndReason.Resignation);
             return true;
-        }
-
-        /// <summary>FEN 형식은 맞지만 둘 수 없는 배치인지 본다. 문제가 없으면 null.</summary>
-        static string ValidatePosition(Board b)
-        {
-            int whiteKings = 0, blackKings = 0;
-            for (int x = 0; x < 8; x++)
-                for (int y = 0; y < 8; y++)
-                {
-                    Piece p = b[x, y];
-                    if (p.Type == PieceType.King)
-                    {
-                        if (p.Color == PieceColor.White) whiteKings++; else blackKings++;
-                    }
-                    if (p.Type == PieceType.Pawn && (y == 0 || y == 7))
-                        return "폰이 1랭크나 8랭크에 있음 (" + Board.SquareName(x, y) + ")";
-                }
-            if (whiteKings != 1 || blackKings != 1)
-                return "킹이 백 " + whiteKings + "개, 흑 " + blackKings + "개 (각각 하나여야 함)";
-            if (b.IsInCheck(b.SideToMove.Opponent()))
-                return "차례가 아닌 쪽이 체크 상태";
-            return null;
         }
 
         /// <summary>화면들이 새 보드를 그리게 한 뒤 첫 턴을 시작한다.</summary>
