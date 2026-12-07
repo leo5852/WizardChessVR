@@ -21,6 +21,7 @@ namespace WizardChess.Command
     /// <summary>
     /// 음성 인식이 돌려준 문장을 지휘 모드 동작(확정·취소·승진 기물)으로 바꾼다.
     /// 인식 엔진과는 떨어져 있어서, 어떤 엔진이든 받아쓴 문장을 HandleTranscript에 넘기기만 하면 된다.
+    /// 엔진은 듣는 중 상태·중간 받아쓰기·오류도 여기로 알려 화면이 한곳만 보게 한다 (예: WitVoiceInput).
     /// </summary>
     /// <remarks>
     /// <para>문장은 띄어쓰기·문장부호를 지우고 낱말이 들어 있는지로 본다. 예: "퀸으로 확정!" → 퀸 승진 고르고 확정.</para>
@@ -45,10 +46,18 @@ namespace WizardChess.Command
 
         /// <summary>한 마디를 처리했다. (들은 문장, 결과)</summary>
         public event Action<string, VoiceResult> Heard;
+        /// <summary>듣는 중 여부, 중간 받아쓰기, 엔진 알림이 바뀌었다</summary>
+        public event Action StateChanged;
 
         public string LastPhrase { get; private set; } = "";
         public VoiceResult LastResult { get; private set; } = VoiceResult.NotUnderstood;
         public bool HasHeard { get; private set; }
+        /// <summary>마이크로 듣는 중인지</summary>
+        public bool IsListening { get; private set; }
+        /// <summary>듣는 중에 받아쓴 중간 문장</summary>
+        public string PartialPhrase { get; private set; } = "";
+        /// <summary>엔진이 알린 상태·오류 (예: 설정 없음). 다음 한 마디를 처리하면 지워진다</summary>
+        public string EngineMessage { get; private set; } = "";
 
         void Awake() => mode = GetComponent<CommandMode>();
 
@@ -59,8 +68,31 @@ namespace WizardChess.Command
             LastPhrase = phrase ?? "";
             LastResult = result;
             HasHeard = true;
+            EngineMessage = "";
             Heard?.Invoke(LastPhrase, result);
             return result;
+        }
+
+        /// <summary>엔진용: 마이크로 듣기 시작·끝</summary>
+        public void SetListening(bool listening)
+        {
+            IsListening = listening;
+            if (listening) { PartialPhrase = ""; EngineMessage = ""; }
+            StateChanged?.Invoke();
+        }
+
+        /// <summary>엔진용: 듣는 중 받아쓴 중간 문장</summary>
+        public void SetPartial(string phrase)
+        {
+            PartialPhrase = phrase ?? "";
+            StateChanged?.Invoke();
+        }
+
+        /// <summary>엔진용: 상태·오류 알림. 빈 문자열이면 지운다</summary>
+        public void SetEngineMessage(string message)
+        {
+            EngineMessage = message ?? "";
+            StateChanged?.Invoke();
         }
 
         VoiceResult Interpret(string phrase)

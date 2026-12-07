@@ -258,6 +258,7 @@ GameObject:
   - component: {fileID: 377645368}
   - component: {fileID: 377645367}
   - component: {fileID: 377645370}
+  - component: {fileID: 377645371}
   m_Layer: 0
   m_Name: CommandPanel
   m_TagString: Untagged
@@ -379,6 +380,19 @@ MonoBehaviour:
   - "\uC8FC\uAD50"
   - bishop
   debugPhrase: "\uD038\uC73C\uB85C \uD655\uC815"
+--- !u!114 &377645371
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 377645366}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 116b50ef53d30437d8811359b30e35b3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Command.WitVoiceInput
+  witConfiguration: {fileID: 0}
 --- !u!1001 &441087506
 PrefabInstance:
   m_ObjectHideFlags: 0

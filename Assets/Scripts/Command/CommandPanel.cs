@@ -140,7 +140,7 @@ namespace WizardChess.Command
         void OnEnable()
         {
             mode.Changed += MarkDirty;
-            if (voice != null) voice.Heard += OnVoiceHeard;
+            if (voice != null) { voice.Heard += OnVoiceHeard; voice.StateChanged += MarkDirty; }
             toggleAction.performed += OnToggle;
             toggleAction.Enable();
         }
@@ -148,7 +148,7 @@ namespace WizardChess.Command
         void OnDisable()
         {
             mode.Changed -= MarkDirty;
-            if (voice != null) voice.Heard -= OnVoiceHeard;
+            if (voice != null) { voice.Heard -= OnVoiceHeard; voice.StateChanged -= MarkDirty; }
             toggleAction.performed -= OnToggle;
             toggleAction.Disable();
         }
@@ -384,7 +384,10 @@ namespace WizardChess.Command
         string VoiceLine()
         {
             if (voice == null) return "";
-            if (!voice.HasHeard) return "<size=85%>\"확정\" \"취소\" \"퀸으로 확정\"</size>";
+            if (voice.IsListening)
+                return "<color=#9FD8FF>듣는 중…</color>" + (voice.PartialPhrase.Length > 0 ? "\n\"" + voice.PartialPhrase + "\"" : "");
+            if (voice.EngineMessage.Length > 0) return "<color=#FFB36E>" + voice.EngineMessage + "</color>";
+            if (!voice.HasHeard) return "<size=85%>왼손 Y 누른 채 말하기\n\"확정\" \"취소\" \"퀸으로 확정\"</size>";
             string color = voice.LastResult == VoiceResult.NotUnderstood || voice.LastResult == VoiceResult.NotNow ? "#FFB36E" : "#9FD8FF";
             return "\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color>";
         }
