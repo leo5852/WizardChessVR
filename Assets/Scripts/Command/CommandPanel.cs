@@ -100,6 +100,10 @@ namespace WizardChess.Command
         TMP_Text statusText, lastMoveText, infoText, pendingText, resignLabel;
         Button confirmButton, cancelButton, resignButton;
         readonly CellView[,] cells = new CellView[8, 8];   // 화면 위치 [열, 행], 행 0이 위
+        GameObject promotionLayer;            // 승진 기물 고르기: 보드를 어둡게 덮고 그 위에 보기 네 개
+        RectTransform promotionStrip;
+        readonly CellView[] promotionViews = new CellView[4];   // CommandMode.PromotionChoices 순서
+        Vector2 promotionStripAt = new Vector2(float.NaN, float.NaN);
         Sprite circleSprite, roundedSprite;
         bool curved;
         InputAction toggleAction;
@@ -239,13 +243,14 @@ namespace WizardChess.Command
                     if (x == kingInCheck.x && y == kingInCheck.y) square = checkColor;
                     if (mode.HasSelection && mode.Selected.x == x && mode.Selected.y == y) square = selectedColor;
                     if (pending.HasValue && pending.Value.ToX == x && pending.Value.ToY == y) square = pendingColor;
+                    if (mode.IsChoosingPromotion && mode.PromotionSquare.x == x && mode.PromotionSquare.y == y) square = pendingColor;
                     v.Square.color = square;
 
                     Piece piece = flow.GetPiece(x, y);
                     DrawPiece(v, piece);
 
                     // 갈 수 있는 칸: 빈 칸은 점, 잡는 칸은 테두리 색으로
-                    bool isTarget = !pending.HasValue && IsTarget(x, y);
+                    bool isTarget = !pending.HasValue && !mode.IsChoosingPromotion && IsTarget(x, y);
                     v.Dot.enabled = isTarget;
                     if (isTarget) v.Dot.rectTransform.sizeDelta = piece.IsEmpty ? new Vector2(20, 20) : new Vector2(Cell - 6, Cell - 6);
                     v.Dot.color = piece.IsEmpty ? new Color(targetColor.r, targetColor.g, targetColor.b, 0.85f)
@@ -261,9 +266,10 @@ namespace WizardChess.Command
                 ? "당신: " + (flow.PlayerColor == PieceColor.White ? "백" : "흑") + "  ·  상대: AI"
                 : "";
             UpdateCoordinateLabels();
+            RefreshPromotion(flow, flip);
 
             confirmButton.interactable = mode.CanConfirm;
-            cancelButton.interactable = mode.HasSelection || pending.HasValue;
+            cancelButton.interactable = mode.HasSelection || pending.HasValue || mode.IsChoosingPromotion;
             resignButton.interactable = flow.IsGameStarted && !flow.IsGameOver;
             if (!resignButton.interactable) resignArmedUntil = -1f;
             resignLabel.text = resignArmedUntil > 0f ? "정말 기권?" : "기권";
@@ -295,6 +301,40 @@ namespace WizardChess.Command
             v.Letter.text = Letter(piece.Type);
         }
 
+        // 승진 칸이 있는 열에 보기 네 개를 세로로 편다. 승진 칸이 위 끝이면 아래로, 아래 끝이면 위로.
+        void RefreshPromotion(GameFlow flow, bool flip)
+        {
+            bool show = mode.IsChoosingPromotion;
+            promotionLayer.SetActive(show);
+            if (!show) return;
+
+            Vector2Int target = mode.PromotionSquare;
+            // 보드 칸 → 화면 칸 (BoardSquare의 반대)
+            int col = flip ? 7 - target.x : target.x;
+            int row = flip ? target.y : 7 - target.y;
+            bool down = row < 4;
+            float pad = 6f;
+            promotionStrip.sizeDelta = new Vector2(Cell + pad * 2f, Cell * 4f + pad * 2f);
+            float top = down ? row * Cell : (row - 3) * Cell;
+            promotionStrip.anchoredPosition = new Vector2(col * Cell - pad, -top + pad);
+
+            for (int i = 0; i < promotionViews.Length; i++)
+            {
+                int slot = down ? i : 3 - i;   // 첫 보기(퀸)가 늘 승진 칸에 오게
+                var rt = promotionViews[i].Square.rectTransform;
+                rt.anchoredPosition = new Vector2(pad, -pad - slot * Cell);
+                DrawPiece(promotionViews[i], new Piece(CommandMode.PromotionChoices[i], flow.PlayerColor));
+            }
+
+            // 휜 캔버스는 정점을 놓인 자리에 맞춰 휘므로, 켜진 채로 자리만 옮기면 다시 휘게 해야 한다
+            if (curved && promotionStrip.anchoredPosition != promotionStripAt)
+            {
+                foreach (var g in promotionStrip.GetComponentsInChildren<Graphic>()) g.SetVerticesDirty();
+                foreach (var t in promotionStrip.GetComponentsInChildren<TMP_Text>()) t.havePropertiesChanged = true;
+            }
+            promotionStripAt = promotionStrip.anchoredPosition;
+        }
+
         bool IsTarget(int x, int y)
         {
             foreach (Move m in mode.LegalMoves)
@@ -320,6 +360,12 @@ namespace WizardChess.Command
         string PendingLine(GameFlow flow)
         {
             if (mode.PendingMove.HasValue) return mode.Describe(mode.PendingMove.Value) + "\n<size=80%>확정할까요?</size>";
+            if (mode.IsChoosingPromotion)
+            {
+                Vector2Int t = mode.PromotionSquare;
+                return "폰 " + Board.SquareName(mode.Selected.x, mode.Selected.y) + " → " + Board.SquareName(t.x, t.y)
+                       + "\n<size=80%>승진할 기물을 고르세요</size>";
+            }
             if (mode.HasSelection)
             {
                 Piece p = flow.GetPiece(mode.Selected.x, mode.Selected.y);
@@ -525,16 +571,7 @@ namespace WizardChess.Command
 
                     v.Dot = NewImage("Target", rt, targetColor, circleSprite);
                     Center(v.Dot.rectTransform, 20);
-                    v.Ring = NewImage("Ring", rt, Color.black, circleSprite);
-                    Center(v.Ring.rectTransform, 50);
-                    v.Disc = NewImage("Disc", rt, Color.white, circleSprite);
-                    Center(v.Disc.rectTransform, 44);
-                    v.Icon = NewImage("Icon", rt, Color.white);
-                    Center(v.Icon.rectTransform, 56);
-                    v.Icon.preserveAspect = true;
-                    v.Letter = NewText("Letter", rt, 28, TextAlignmentOptions.Center, Color.black);
-                    v.Letter.fontStyle = FontStyles.Bold;
-                    Center(v.Letter.rectTransform, 44);
+                    BuildPieceGraphics(v, rt);
 
                     cells[col, row] = v;
                 }
@@ -558,6 +595,75 @@ namespace WizardChess.Command
                 rr.sizeDelta = new Vector2(22, Cell);
                 rr.anchoredPosition = new Vector2(-5f, -i * Cell - Cell / 2f);
             }
+
+            BuildPromotionPicker(board);
+        }
+
+        void BuildPieceGraphics(CellView v, RectTransform rt)
+        {
+            v.Ring = NewImage("Ring", rt, Color.black, circleSprite);
+            Center(v.Ring.rectTransform, 50);
+            v.Disc = NewImage("Disc", rt, Color.white, circleSprite);
+            Center(v.Disc.rectTransform, 44);
+            v.Icon = NewImage("Icon", rt, Color.white);
+            Center(v.Icon.rectTransform, 56);
+            v.Icon.preserveAspect = true;
+            v.Letter = NewText("Letter", rt, 28, TextAlignmentOptions.Center, Color.black);
+            v.Letter.fontStyle = FontStyles.Bold;
+            Center(v.Letter.rectTransform, 44);
+        }
+
+        // 보드 칸보다 나중에 만들어야 위에 그려지고 클릭도 먼저 받는다.
+        void BuildPromotionPicker(RectTransform board)
+        {
+            promotionLayer = new GameObject("PromotionPicker", typeof(RectTransform));
+            var layer = (RectTransform)promotionLayer.transform;
+            layer.SetParent(board, false);
+            Stretch(layer);
+
+            // 보드를 어둡게 덮는다. 빈 곳을 누르면 승진 고르기만 그만두고 기물 선택은 남는다.
+            // Linear 색 공간에서는 알파가 밝기에 덜 먹으므로 넉넉히 진하게 (0.72 ≈ 눈에 보이는 밝기 절반)
+            var dim = NewImage("Dim", layer, new Color(0f, 0f, 0f, 0.72f));
+            Stretch(dim.rectTransform);
+            dim.raycastTarget = true;
+            var dimButton = dim.gameObject.AddComponent<Button>();
+            dimButton.transition = Selectable.Transition.None;
+            dimButton.navigation = new Navigation { mode = Navigation.Mode.None };
+            dimButton.onClick.AddListener(() => mode.CancelPromotion());
+
+            var strip = NewRounded("Strip", layer, new Color(0.93f, 0.91f, 0.86f), CardRadius);
+            promotionStrip = strip.rectTransform;
+            promotionStrip.anchorMin = promotionStrip.anchorMax = new Vector2(0, 1);
+            promotionStrip.pivot = new Vector2(0, 1);
+            strip.raycastTarget = true;   // 보기 사이 틈을 눌러도 뒤의 Dim으로 새지 않게
+
+            for (int i = 0; i < promotionViews.Length; i++)
+            {
+                PieceType type = CommandMode.PromotionChoices[i];
+                var v = new CellView();
+                // 버튼 색 틴트가 이미지 색에 곱해지므로 이미지는 흰색으로 두고 보이는 색은 틴트로만 정한다
+                v.Square = NewRounded("Choice_" + type, promotionStrip, Color.white, ButtonRadius);
+                var rt = v.Square.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
+                rt.pivot = new Vector2(0, 1);
+                rt.sizeDelta = new Vector2(Cell, Cell);
+                v.Square.raycastTarget = true;
+
+                var button = v.Square.gameObject.AddComponent<Button>();
+                button.targetGraphic = v.Square;
+                var colors = button.colors;
+                colors.normalColor = new Color(1f, 1f, 1f, 0f);
+                colors.highlightedColor = new Color(0.55f, 0.75f, 1f, 0.6f);
+                colors.pressedColor = new Color(0.4f, 0.6f, 0.95f, 0.8f);
+                colors.selectedColor = new Color(1f, 1f, 1f, 0f);
+                button.colors = colors;
+                button.navigation = new Navigation { mode = Navigation.Mode.None };
+                button.onClick.AddListener(() => mode.ChoosePromotion(type));
+
+                BuildPieceGraphics(v, rt);
+                promotionViews[i] = v;
+            }
+            promotionLayer.SetActive(false);
         }
 
         TMP_Text[] fileLabels, rankLabels;
@@ -722,6 +828,7 @@ namespace WizardChess.Command
             if (IsOpen && dirty) Refresh();   // 로그가 한 프레임 늦은 글자를 보여주지 않게
             return "열림=" + IsOpen + " 선택=" + (mode.HasSelection ? Board.SquareName(mode.Selected.x, mode.Selected.y) : "-")
                    + " 합법수=" + mode.LegalMoves.Count
+                   + " 승진고르기=" + (mode.IsChoosingPromotion ? Board.SquareName(mode.PromotionSquare.x, mode.PromotionSquare.y) : "-")
                    + " 대기=" + (mode.PendingMove.HasValue ? mode.PendingMove.Value.ToUci() : "-")
                    + " 확정가능=" + mode.CanConfirm
                    + " | " + statusText.text + " | " + pendingText.text;
@@ -729,7 +836,7 @@ namespace WizardChess.Command
 
         /// <summary>
         /// 디버그 메뉴용: debugMoves 중 지금 둘 수 있는 첫 수의 출발 칸과 도착 칸을 패널에서 누른 것처럼 한다.
-        /// 확정은 하지 않는다.
+        /// 승진 수(예: e7e8n)면 승진 보기에서 그 기물도 누른다. 확정은 하지 않는다.
         /// </summary>
         public void DebugPickNextMove()
         {
@@ -738,23 +845,45 @@ namespace WizardChess.Command
                 if (uci.Length < 4) continue;
                 int fx = uci[0] - 'a', fy = uci[1] - '1', tx = uci[2] - 'a', ty = uci[3] - '1';
                 if (fx < 0 || fx > 7 || fy < 0 || fy > 7) continue;
+                PieceType promo = uci.Length >= 5 ? PromotionFromChar(uci[4]) : PieceType.None;
                 bool legal = false;
                 foreach (Move m in mode.Flow.GetLegalMovesFrom(fx, fy))
-                    if (m.ToX == tx && m.ToY == ty) { legal = true; break; }
+                    if (m.ToX == tx && m.ToY == ty && m.Promotion == promo) { legal = true; break; }
                 if (!legal) continue;
                 // 이미 고른 기물이 있으면 출발 칸 클릭이 "같은 기물 재클릭 = 취소"가 되므로 먼저 비운다
                 mode.Cancel();
                 mode.ClickSquare(fx, fy);
                 mode.ClickSquare(tx, ty);
+                if (promo != PieceType.None) mode.ChoosePromotion(promo);
                 Move? pending = mode.PendingMove;
                 if (pending.HasValue && pending.Value.FromX == fx && pending.Value.FromY == fy
-                    && pending.Value.ToX == tx && pending.Value.ToY == ty)
+                    && pending.Value.ToX == tx && pending.Value.ToY == ty && pending.Value.Promotion == promo)
                     Debug.Log("[WizardChess 디버그] 패널에서 " + uci + " 고름 → " + DebugDescribe());
                 else
                     Debug.LogWarning("[WizardChess 디버그] 패널에서 " + uci + " 고르기 실패 → " + DebugDescribe());
                 return;
             }
             Debug.LogWarning("[WizardChess 디버그] 디버그 수 중 지금 둘 수 있는 수가 없어요 (내 차례인지 확인)");
+        }
+
+        static PieceType PromotionFromChar(char c)
+        {
+            switch (char.ToLower(c))
+            {
+                case 'q': return PieceType.Queen;
+                case 'r': return PieceType.Rook;
+                case 'b': return PieceType.Bishop;
+                case 'n': return PieceType.Knight;
+                default: return PieceType.None;
+            }
+        }
+
+        /// <summary>디버그 메뉴용: 승진 보기에서 그 기물을 누른 것처럼. 고르는 중이 아니면 false</summary>
+        public bool DebugChoosePromotion(PieceType type)
+        {
+            bool ok = mode.ChoosePromotion(type);
+            Debug.Log("[WizardChess 디버그] 패널 승진 " + CommandMode.PieceName(type) + " → " + (ok ? "고름" : "못 고름") + " | " + DebugDescribe());
+            return ok;
         }
 
         /// <summary>디버그 메뉴용: 보드 칸 이름(예: "e2")으로 패널 칸을 누른 것처럼</summary>
