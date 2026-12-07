@@ -13,14 +13,20 @@ namespace WizardChess
     /// <remarks>
     /// <para>화면 쪽(3D 보드, 지휘 패널 등)은 Board를 직접 바꾸지 않는다.
     /// 이 클래스의 조회 API로 읽고, 이벤트를 구독하고, 수는 TrySubmitPlayerMove로 낸다.</para>
+    /// <para>한 판의 시작: StartNewGame(또는 Start Game On Play) → 한 프레임 뒤 OnGameStarted → 첫 OnTurnStart.</para>
     /// <para>한 수의 이벤트 순서: OnMoveDecided → OnCapture(캡처일 때만) → 연출 대기 → 보드 반영
     /// → OnPromotion(승진일 때만) → OnBoardChanged → OnGameOver 또는 다음 차례의 OnTurnStart.</para>
+    /// <para>기권(Resign)은 진행 중인 AI·연출을 멈추고 바로 OnGameOver를 쏜다.</para>
     /// </remarks>
     public class GameFlow : MonoBehaviour
     {
         // ───────────────────────── 설정 (인스펙터) ─────────────────────────
 
+        [Tooltip("Start Game On Play로 시작할 때의 진영. StartNewGame을 부르면 그 인자로 바뀐다")]
         [SerializeField] PieceColor playerColor = PieceColor.White;
+        [Tooltip("켜면 Play하자마자 표준 배치로 대국을 시작한다.\n" +
+                 "끄면 타이틀·대국 설정 화면이 StartNewGame을 부를 때까지 시작하지 않는다")]
+        [SerializeField] bool startGameOnPlay = true;
         [Tooltip("비워두면 RandomAI를 자동으로 사용")]
         [SerializeField] ChessAIBase ai;
         [SerializeField] float aiThinkDelay = 0.3f;
@@ -34,11 +40,22 @@ namespace WizardChess
         private bool gameOver;
         // 게임이 끝난 뒤에도 결과를 물어볼 수 있도록 저장해 둔다.
         private GameResult result = GameResult.Ongoing;
+        private GameEndReason endReason = GameEndReason.None;
+        // StartNewGame이 한 번이라도 불렸는지. Start에서 자동 시작이 덮어쓰지 않게 한다.
+        private bool gameStarted;
+
+        // 3회 반복 판정용 배치 기록. historyBoard는 기록이 어느 Board 것인지 표시한다.
+        // 개발자 도구처럼 board를 통째로 바꾸는 쪽이 있어도, Board가 바뀌면 기록을 새로 시작한다.
+        private readonly PositionHistory history = new PositionHistory();
+        private Board historyBoard;
 
         // 수를 보드에 반영하기 전에 끝나기를 기다릴 연출 목록 (RunPresenters에서 실행)
         private readonly List<IMovePresenter> presenters = new List<IMovePresenter>();
 
         // ───────────────────────── 이벤트 ─────────────────────────
+
+        /// <summary>새 판이 시작됨(재대결·이어하기 포함). 보드가 통째로 바뀌었으니 화면은 처음부터 다시 그린다. 첫 OnTurnStart 직전에 발생.</summary>
+        public event Action OnGameStarted;
 
         /// <summary>한 쪽의 차례가 시작됨 (게임 시작 시에도 한 번 발생). 인자는 둘 차례인 진영.</summary>
         public event Action<PieceColor> OnTurnStart;
@@ -65,6 +82,10 @@ namespace WizardChess
         public bool IsGameOver => gameOver;
         /// <summary>게임 결과. 진행 중이면 Ongoing.</summary>
         public GameResult Result => result;
+        /// <summary>게임이 끝난 이유(체크메이트, 스테일메이트, 기권 등). 진행 중이면 None. OnGameOver 시점에 이미 채워져 있다.</summary>
+        public GameEndReason EndReason => endReason;
+        /// <summary>현재 수 번호(백이 둘 때 늘어남, 1부터). 결과 화면의 "둔 수"에 쓴다.</summary>
+        public int FullmoveNumber => board.FullmoveNumber;
         /// <summary>지금 플레이어가 수를 낼 수 있으면 true</summary>
         public bool IsPlayerTurn => !busy && !gameOver && board.SideToMove == playerColor;
 
@@ -99,15 +120,76 @@ namespace WizardChess
 
         private void Start()
         {
-            StartCoroutine(BeginGame());
+            // 다른 스크립트가 먼저 StartNewGame을 불렀으면 그 판을 그대로 둔다.
+            if (startGameOnPlay && !gameStarted) StartNewGame(playerColor);
         }
 
-        /// <summary>첫 턴을 시작한다.</summary>
+        // ───────────────────────── 판 시작·기권 ─────────────────────────
+
+        /// <summary>
+        /// 새 판을 시작한다. 진행 중이던 판(AI 생각, 연출)은 버린다. 재대결, 대국 설정의 시작, 이어하기에 쓴다.
+        /// </summary>
+        /// <remarks>
+        /// <para>진영 랜덤은 부르는 쪽(대국 설정 화면)이 정해서 넘긴다.</para>
+        /// <para>fen으로 이어하면 3회 반복 기록은 그 배치부터 다시 센다.</para>
+        /// </remarks>
+        /// <param name="color">플레이어 진영</param>
+        /// <param name="fen">시작 배치. 비우면 표준 배치. 이어하기는 저장해 둔 ToFen() 값을 넘긴다.</param>
+        /// <returns>FEN이 잘못돼 시작하지 못하면 false (진행 중이던 판은 그대로 둔다)</returns>
+        public bool StartNewGame(PieceColor color, string fen = null)
+        {
+            Board next;
+            try
+            {
+                next = string.IsNullOrWhiteSpace(fen) ? Board.CreateStandard() : Board.FromFen(fen);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[WizardChess] 잘못된 FEN이라 새 판을 시작하지 못했습니다: " + fen + "\n" + e.Message);
+                return false;
+            }
+
+            // 이전 판의 AI 대기와 연출 코루틴을 모두 멈춘다. 연출 코루틴도 GameFlow가 돌리므로 같이 멈춘다.
+            // (Stockfish가 이미 생각 중이면 그 결과는 버려진다.)
+            StopAllCoroutines();
+
+            gameStarted = true;
+            playerColor = color;
+            board = next;
+            busy = true;
+            gameOver = false;
+            result = GameResult.Ongoing;
+            endReason = GameEndReason.None;
+            RecordPosition();
+
+            StartCoroutine(BeginGame());
+            return true;
+        }
+
+        /// <summary>
+        /// 플레이어가 기권한다. 상대 턴이나 연출 중에도 할 수 있다(규칙 확정서). 결과는 패배.
+        /// </summary>
+        /// <remarks>확인 창은 부르는 쪽(일시정지 메뉴, 보드 밖으로 나감)이 띄운다. 음성으로는 부르지 않는다.</remarks>
+        /// <returns>아직 시작하지 않았거나 이미 끝난 판이면 false</returns>
+        public bool Resign()
+        {
+            if (!gameStarted || gameOver) return false;
+
+            // 진행 중인 AI 차례와 연출을 멈춘다. 수는 보드에 반영되지 않는다.
+            StopAllCoroutines();
+            EndGame(playerColor == PieceColor.White ? GameResult.BlackWins : GameResult.WhiteWins,
+                    GameEndReason.Resignation);
+            return true;
+        }
+
+        /// <summary>화면들이 새 보드를 그리게 한 뒤 첫 턴을 시작한다.</summary>
         private IEnumerator BeginGame()
         {
             // 모든 화면의 Start가 끝난 뒤 첫 이벤트가 나가도록 한 프레임 기다린다
             yield return null;
-            BeginTurn();
+            OnGameStarted?.Invoke();
+            // 이어하기·개발용 FEN은 이미 끝난 배치일 수도 있다
+            if (!CheckGameOver()) BeginTurn();
         }
 
         // ───────────────────────── 연출 등록 ─────────────────────────
@@ -244,6 +326,7 @@ namespace WizardChess
             
             // 여기서 보드가 바뀌고 차례도 상대에게 넘어간다.
             board.MakeMove(move);
+            RecordPosition();
             if (info.IsPromotion) OnPromotion?.Invoke(move);
             
             // 분리 전과 같은 로그
@@ -257,18 +340,41 @@ namespace WizardChess
         /// <returns>게임이 끝났으면 true</returns>
         private bool CheckGameOver()
         {
-            GameResult r = board.GetResult();
+            // board가 바깥에서 통째로 바뀌었으면 그 배치부터 다시 센다
+            if (historyBoard != board) RecordPosition();
+
+            GameEndReason reason;
+            GameResult r = board.GetResult(out reason, history);
             
             if (r != GameResult.Ongoing)
             {
-                gameOver = true;
-                result = r;
-                busy = false;
-                OnGameOver?.Invoke(result);
+                EndGame(r, reason);
                 return true;
             }
 
+            endReason = GameEndReason.None;
             return false;
+        }
+
+        /// <summary>판을 끝내고 OnGameOver를 쏜다.</summary>
+        private void EndGame(GameResult r, GameEndReason reason)
+        {
+            gameOver = true;
+            result = r;
+            endReason = reason;
+            busy = false;
+            OnGameOver?.Invoke(result);
+        }
+
+        /// <summary>현재 배치를 3회 반복 기록에 센다. 기록이 다른 Board 것이면 비우고 새로 시작한다.</summary>
+        private void RecordPosition()
+        {
+            if (historyBoard != board)
+            {
+                history.Clear();
+                historyBoard = board;
+            }
+            history.Record(board);
         }
 
         // ───────────────────────── 연출 실행 ─────────────────────────
