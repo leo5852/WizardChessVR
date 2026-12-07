@@ -9,10 +9,11 @@ namespace WizardChess.Command
     /// 지휘 모드의 "고르기 → 확정" 상태를 관리한다. 화면(CommandPanel)이나 음성은 이 상태를 읽고 바꾸기만 한다.
     /// </summary>
     /// <remarks>
-    /// <para>흐름: 내 기물 고르기 → 합법 칸 고르기(아직 두지 않음, "대기 수") → Confirm()으로 확정.</para>
+    /// <para>흐름: 내 기물 고르기 → 합법 칸 고르기(아직 두지 않음, "대기 수") → Confirm()으로 확정.
+    /// 승진 칸을 고르면 먼저 승진 기물 고르기 단계(IsChoosingPromotion)가 끼고, ChoosePromotion()으로 대기 수가 된다.</para>
     /// <para>기물 선택은 BoardInputAdapter의 선택을 그대로 쓴다. 그래서 3D 보드에서 고른 기물도 패널에 보이고,
     /// 패널에서 고른 기물도 3D 보드에 하이라이트된다. 3D 보드에서 목적지를 누르면 기존처럼 바로 둔다.</para>
-    /// <para>음성 영창은 나중에 Confirm() / Cancel()만 부르면 된다.</para>
+    /// <para>음성 영창은 나중에 Confirm() / Cancel() / ChoosePromotion()만 부르면 된다.</para>
     /// </remarks>
     public class CommandMode : MonoBehaviour
     {
@@ -26,6 +27,7 @@ namespace WizardChess.Command
         readonly List<Move> legalMoves = new List<Move>();   // 선택한 기물의 합법수
         int selectedX = -1, selectedY = -1;
         Move? pendingMove;
+        int promotionX = -1, promotionY = -1;   // 승진 기물을 고르는 중인 목적지 칸
         Move? lastMove;
         Move? decidedMove;   // 정해졌지만 아직 보드에 반영되지 않은 수 (연출 중 기권하면 버려진다)
 
@@ -41,6 +43,13 @@ namespace WizardChess.Command
         public Move? PendingMove => pendingMove;
         public Move? LastMove => lastMove;
         public bool CanConfirm => pendingMove.HasValue && gameFlow.IsPlayerTurn;
+        /// <summary>승진 칸을 골라 승진 기물을 기다리는 중인지</summary>
+        public bool IsChoosingPromotion => promotionX >= 0;
+        /// <summary>승진 기물을 고르는 중인 목적지 칸. 아니면 (-1, -1)</summary>
+        public Vector2Int PromotionSquare => new Vector2Int(promotionX, promotionY);
+
+        /// <summary>승진 기물 보기의 순서 (자주 쓰는 순)</summary>
+        public static readonly PieceType[] PromotionChoices = { PieceType.Queen, PieceType.Knight, PieceType.Rook, PieceType.Bishop };
 
         // ───────────────────────── 초기화·구독 ─────────────────────────
 
@@ -85,22 +94,29 @@ namespace WizardChess.Command
 
         /// <summary>
         /// 패널의 칸을 눌렀다. 선택한 기물의 합법 칸이면 대기 수로 잡고(아직 두지 않음),
-        /// 내 기물이면 그 기물을 고르고, 그 밖에는 선택을 푼다.
+        /// 승진 칸이면 승진 기물 고르기를 시작하고, 내 기물이면 그 기물을 고르고, 그 밖에는 선택을 푼다.
         /// </summary>
         public void ClickSquare(int x, int y)
         {
             if (!gameFlow.IsPlayerTurn) return;
+            promotionX = promotionY = -1;   // 다른 칸을 누르면 승진 고르기는 그만둔다 (같은 칸이면 아래에서 다시 시작)
 
-            if (HasSelection)
+            if (HasSelection && HasMoveTo(x, y))
             {
-                Move? target = FindMoveTo(x, y);
-                if (target.HasValue)
+                pendingMove = null;
+                if (IsPromotionSquare(x, y))
                 {
-                    pendingMove = target;
-                    ShowPendingOnBoard();
-                    RaiseChanged();
-                    return;
+                    promotionX = x;
+                    promotionY = y;
+                    ShowPromotionOnBoard();
                 }
+                else
+                {
+                    pendingMove = FindMoveTo(x, y, PieceType.None);
+                    ShowPendingOnBoard();
+                }
+                RaiseChanged();
+                return;
             }
 
             Piece piece = gameFlow.GetPiece(x, y);
@@ -113,6 +129,31 @@ namespace WizardChess.Command
             {
                 Cancel();
             }
+        }
+
+        /// <summary>
+        /// 승진 기물을 고른다. 고르는 중이 아니거나 그 기물로 승진할 수 없으면 false.
+        /// 고르면 대기 수가 되고, 확정은 따로 Confirm()으로 한다.
+        /// </summary>
+        public bool ChoosePromotion(PieceType type)
+        {
+            if (!IsChoosingPromotion || !gameFlow.IsPlayerTurn) return false;
+            Move? move = FindMoveTo(promotionX, promotionY, type);
+            if (!move.HasValue) return false;
+            promotionX = promotionY = -1;
+            pendingMove = move;
+            ShowPendingOnBoard();
+            RaiseChanged();
+            return true;
+        }
+
+        /// <summary>승진 기물 고르기만 그만두고 기물 선택은 남긴다.</summary>
+        public void CancelPromotion()
+        {
+            if (!IsChoosingPromotion) return;
+            promotionX = promotionY = -1;
+            if (boardView != null && HasSelection) boardView.ShowSelection(selectedX, selectedY, legalMoves);
+            RaiseChanged();
         }
 
         /// <summary>대기 수를 둔다. 둘 수 없으면 false. (확정 버튼, 나중에 영창)</summary>
@@ -129,7 +170,7 @@ namespace WizardChess.Command
         /// <summary>대기 수와 선택을 모두 푼다.</summary>
         public void Cancel()
         {
-            bool had = HasSelection || pendingMove.HasValue;
+            bool had = HasSelection || pendingMove.HasValue || IsChoosingPromotion;
             ClearLocal();
             input.ClearSelection();   // 어댑터에 선택이 있었으면 3D 하이라이트도 지워진다
             if (boardView != null) boardView.ClearHighlights();
@@ -166,15 +207,35 @@ namespace WizardChess.Command
 
         // ───────────────────────── 내부 ─────────────────────────
 
-        Move? FindMoveTo(int x, int y)
+        bool HasMoveTo(int x, int y)
         {
             foreach (Move m in legalMoves)
-            {
-                // TODO: 승진 기물 선택 UI. 지금은 BoardInputAdapter와 같이 퀸 자동 선택.
-                if (m.ToX == x && m.ToY == y && (m.Promotion == PieceType.None || m.Promotion == PieceType.Queen))
-                    return m;
-            }
+                if (m.ToX == x && m.ToY == y) return true;
+            return false;
+        }
+
+        bool IsPromotionSquare(int x, int y)
+        {
+            foreach (Move m in legalMoves)
+                if (m.ToX == x && m.ToY == y && m.Promotion != PieceType.None) return true;
+            return false;
+        }
+
+        Move? FindMoveTo(int x, int y, PieceType promotion)
+        {
+            foreach (Move m in legalMoves)
+                if (m.ToX == x && m.ToY == y && m.Promotion == promotion) return m;
             return null;
+        }
+
+        // 3D 보드에는 출발 칸과 승진 칸만 남긴다 (승진 수 네 개가 모두 같은 칸).
+        void ShowPromotionOnBoard()
+        {
+            if (boardView == null || !IsChoosingPromotion) return;
+            var moves = new List<Move>();
+            foreach (Move m in legalMoves)
+                if (m.ToX == promotionX && m.ToY == promotionY) moves.Add(m);
+            boardView.ShowSelection(selectedX, selectedY, moves);
         }
 
         // 3D 보드에는 출발 칸(노랑)과 대기 수 목적지(초록)만 남긴다.
@@ -190,6 +251,7 @@ namespace WizardChess.Command
             selectedX = selectedY = -1;
             legalMoves.Clear();
             pendingMove = null;
+            promotionX = promotionY = -1;
         }
 
         void RaiseChanged() => Changed?.Invoke();
@@ -201,6 +263,7 @@ namespace WizardChess.Command
             legalMoves.Clear();
             legalMoves.AddRange(moves);
             pendingMove = null;
+            promotionX = promotionY = -1;
             RaiseChanged();
         }
 

@@ -62,6 +62,18 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/기권 버튼", false, 84)]
         static void PanelResign() { Panel()?.DebugPressResign(); }
 
+        [MenuItem(Root + "지휘 패널/승진 고르기/퀸", false, 90)]
+        static void PanelPromoteQueen() { Panel()?.DebugChoosePromotion(Core.PieceType.Queen); }
+
+        [MenuItem(Root + "지휘 패널/승진 고르기/나이트", false, 91)]
+        static void PanelPromoteKnight() { Panel()?.DebugChoosePromotion(Core.PieceType.Knight); }
+
+        [MenuItem(Root + "지휘 패널/승진 고르기/룩", false, 92)]
+        static void PanelPromoteRook() { Panel()?.DebugChoosePromotion(Core.PieceType.Rook); }
+
+        [MenuItem(Root + "지휘 패널/승진 고르기/비숍", false, 93)]
+        static void PanelPromoteBishop() { Panel()?.DebugChoosePromotion(Core.PieceType.Bishop); }
+
         [MenuItem(Root + "지휘 패널/상태 출력", false, 85)]
         static void PanelLog()
         {
@@ -76,6 +88,10 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/취소", true)]
         [MenuItem(Root + "지휘 패널/기권 버튼", true)]
         [MenuItem(Root + "지휘 패널/상태 출력", true)]
+        [MenuItem(Root + "지휘 패널/승진 고르기/퀸", true)]
+        [MenuItem(Root + "지휘 패널/승진 고르기/나이트", true)]
+        [MenuItem(Root + "지휘 패널/승진 고르기/룩", true)]
+        [MenuItem(Root + "지휘 패널/승진 고르기/비숍", true)]
         [MenuItem(Root + "기권", true)]
         [MenuItem(Root + "재대결 (백)", true)]
         [MenuItem(Root + "재대결 (흑)", true)]
