@@ -742,9 +742,16 @@ namespace WizardChess.Command
                 foreach (Move m in mode.Flow.GetLegalMovesFrom(fx, fy))
                     if (m.ToX == tx && m.ToY == ty) { legal = true; break; }
                 if (!legal) continue;
+                // 이미 고른 기물이 있으면 출발 칸 클릭이 "같은 기물 재클릭 = 취소"가 되므로 먼저 비운다
+                mode.Cancel();
                 mode.ClickSquare(fx, fy);
                 mode.ClickSquare(tx, ty);
-                Debug.Log("[WizardChess 디버그] 패널에서 " + uci + " 고름 → " + DebugDescribe());
+                Move? pending = mode.PendingMove;
+                if (pending.HasValue && pending.Value.FromX == fx && pending.Value.FromY == fy
+                    && pending.Value.ToX == tx && pending.Value.ToY == ty)
+                    Debug.Log("[WizardChess 디버그] 패널에서 " + uci + " 고름 → " + DebugDescribe());
+                else
+                    Debug.LogWarning("[WizardChess 디버그] 패널에서 " + uci + " 고르기 실패 → " + DebugDescribe());
                 return;
             }
             Debug.LogWarning("[WizardChess 디버그] 디버그 수 중 지금 둘 수 있는 수가 없어요 (내 차례인지 확인)");
