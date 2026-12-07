@@ -30,6 +30,7 @@ namespace WizardChess.Command
 
         VoiceCommand command;
         AppVoiceExperience voice;
+        string notReadyMessage = "";   // 음성 인식을 켜지 못한 이유 (패널에 보여줌)
         InputAction talkAction;
         bool handledThisPress;   // 한 번 누를 때 받아쓰기를 한 번만 처리 (중복 확정 방지)
         readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
@@ -49,8 +50,17 @@ namespace WizardChess.Command
             if (witConfiguration == null) witConfiguration = Resources.Load<WitConfiguration>(ConfigResourcePath);
             if (witConfiguration == null)
             {
+                notReadyMessage = "음성 인식 꺼짐 (Wit 설정 없음)";
                 Debug.LogWarning("[WizardChess] WitVoiceInput: Wit 설정이 없어 음성 인식을 끕니다. Meta → Voice SDK → Get Started로 만들어 "
                                  + "Assets/Resources/" + ConfigResourcePath + ".asset에 두세요");
+                return;
+            }
+            // Get Started가 앱 정보를 못 받아오면 토큰 없는 빈 설정이 생긴다. 그대로 켜면 SDK가 "Cannot currently activate"만 남긴다.
+            if (string.IsNullOrEmpty(witConfiguration.GetClientAccessToken()))
+            {
+                notReadyMessage = "음성 인식 꺼짐 (Wit 토큰 없음)";
+                Debug.LogWarning("[WizardChess] WitVoiceInput: Wit 설정 \"" + witConfiguration.name + "\"에 Client Access Token이 없어 음성 인식을 끕니다. "
+                                 + "설정 파일 인스펙터에서 앱 정보를 새로 받거나 Wit.ai 앱의 Client Access Token을 넣으세요");
                 return;
             }
 
@@ -65,7 +75,7 @@ namespace WizardChess.Command
         void Start()
         {
             // VoiceCommand의 Awake가 끝난 뒤에 알린다
-            if (voice == null) command.SetEngineMessage("음성 인식 꺼짐 (Wit 설정 없음)");
+            if (voice == null) command.SetEngineMessage(notReadyMessage);
         }
 
         void OnEnable()
@@ -110,12 +120,14 @@ namespace WizardChess.Command
         {
             if (voice == null)
             {
-                command.SetEngineMessage("음성 인식 꺼짐 (Wit 설정 없음)");
+                command.SetEngineMessage(notReadyMessage);
                 return;
             }
             if (voice.Active) return;
             handledThisPress = false;
-            voice.ActivateImmediately();   // 소리 크기를 기다리지 않고 누른 순간부터 듣는다
+            // 소리 크기를 기다리지 않고 누른 순간부터 듣는다. 못 켜면 SDK가 이유를 콘솔에 남긴다.
+            if (voice.ActivateImmediately(new Meta.WitAi.Requests.VoiceServiceRequestEvents()) == null)
+                command.SetEngineMessage("음성을 시작하지 못했어요 (콘솔 확인)");
         }
 
         void OnTalkReleased(InputAction.CallbackContext _)
