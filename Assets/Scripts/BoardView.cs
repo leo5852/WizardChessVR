@@ -71,6 +71,8 @@ namespace WizardChess
         readonly GameObject[,] pieceObjects = new GameObject[8, 8];
         // 선택 하이라이트로 색을 바꾼 칸 목록 (원래 색으로 되돌리기 위해 보관)
         readonly List<Vector2Int> highlighted = new List<Vector2Int>();
+        // Start에서 칸을 만들었는지. 그 전에 새 판이 시작되면 Start가 기물까지 만든다.
+        bool built;
 
         // ───────────────────────── 초기화·구독 ─────────────────────────
 
@@ -86,6 +88,7 @@ namespace WizardChess
             if (gameFlow != null)
             {
                 gameFlow.AddPresenter(this);   // 이동 애니메이션이 끝날 때까지 GameFlow가 기다리게 한다
+                gameFlow.OnGameStarted += HandleGameStarted;
                 gameFlow.OnTurnStart += HandleTurnStart;
                 gameFlow.OnPromotion += HandlePromotion;
                 gameFlow.OnBoardChanged += RefreshStatus;
@@ -98,6 +101,7 @@ namespace WizardChess
             if (gameFlow != null)
             {
                 gameFlow.RemovePresenter(this);
+                gameFlow.OnGameStarted -= HandleGameStarted;
                 gameFlow.OnTurnStart -= HandleTurnStart;
                 gameFlow.OnPromotion -= HandlePromotion;
                 gameFlow.OnBoardChanged -= RefreshStatus;
@@ -117,6 +121,7 @@ namespace WizardChess
 
             BuildSquares();
             SpawnAllPieces();
+            built = true;
 
             if (rigPassesThroughPieces)
             {
@@ -156,6 +161,24 @@ namespace WizardChess
                 for (int y = 0; y < 8; y++)
                     if (!gameFlow.GetPiece(x, y).IsEmpty)
                         pieceObjects[x, y] = CreatePieceObject(gameFlow.GetPiece(x, y), x, y);
+        }
+
+        /// <summary>
+        /// 기물 오브젝트를 모두 지우고 GameFlow의 보드대로 다시 만든다. 칸은 그대로 둔다.
+        /// </summary>
+        /// <remarks>
+        /// pieceObjects 배열만 보지 않고 자식을 훑는 이유: 연출 도중 판이 바뀌면(기권, 재대결)
+        /// 움직이던 기물과 잡힐 기물은 배열에서 이미 빠져 있다.
+        /// </remarks>
+        void RebuildPieces()
+        {
+            foreach (Transform child in transform)
+            {
+                bool isPiece = child.GetComponent<BoardCell>() != null && !child.name.StartsWith("Square_");
+                if (isPiece) Destroy(child.gameObject);
+            }
+            System.Array.Clear(pieceObjects, 0, pieceObjects.Length);
+            SpawnAllPieces();
         }
 
         GameObject CreatePieceObject(Piece piece, int x, int y)
@@ -459,6 +482,15 @@ namespace WizardChess
 
         // ───────────────────────── 상태 텍스트 ─────────────────────────
 
+        // 새 판(재대결·이어하기 포함): 보드가 통째로 바뀌었으니 기물과 표시를 처음부터 다시 그린다.
+        void HandleGameStarted()
+        {
+            if (!built) return;   // 아직 Start 전이면 Start가 새 보드로 기물을 만든다
+            ClearHighlights();
+            RebuildPieces();
+            RefreshStatus();
+        }
+
         void HandleTurnStart(PieceColor side)
         {
             // 플레이어 차례 표시는 매 수 뒤 RefreshStatus(OnBoardChanged)가 이미 해 준다.
@@ -467,11 +499,36 @@ namespace WizardChess
 
         void HandleGameOver(GameResult result)
         {
+            // 기권은 이동 연출 도중에도 일어나고, 그 수는 보드에 반영되지 않는다.
+            // 멈춘 자리에 떠 있는 기물이 남지 않도록 보드 상태대로 다시 그린다.
+            if (gameFlow.EndReason == GameEndReason.Resignation && built)
+            {
+                ClearHighlights();
+                RebuildPieces();
+            }
+
+            string outcome;
             switch (result)
             {
-                case GameResult.WhiteWins: SetStatus("체크메이트! 백 승리"); break;
-                case GameResult.BlackWins: SetStatus("체크메이트! 흑 승리"); break;
-                default: SetStatus("무승부"); break;
+                case GameResult.WhiteWins: outcome = "백 승리"; break;
+                case GameResult.BlackWins: outcome = "흑 승리"; break;
+                default: outcome = "무승부"; break;
+            }
+            SetStatus(EndReasonText(gameFlow.EndReason) + " — " + outcome);
+        }
+
+        /// <summary>결과 화면·상태 텍스트에 쓰는 끝난 이유</summary>
+        public static string EndReasonText(GameEndReason reason)
+        {
+            switch (reason)
+            {
+                case GameEndReason.Checkmate: return "체크메이트";
+                case GameEndReason.Stalemate: return "스테일메이트";
+                case GameEndReason.InsufficientMaterial: return "기물 부족";
+                case GameEndReason.ThreefoldRepetition: return "3회 반복";
+                case GameEndReason.FiftyMoveRule: return "50수 규칙";
+                case GameEndReason.Resignation: return "기권";
+                default: return "";
             }
         }
 
@@ -488,6 +545,29 @@ namespace WizardChess
         {
             if (statusText != null) statusText.text = message;
             Debug.Log("[WizardChess] " + message);
+        }
+
+        // ───────────────────────── 디버그 ─────────────────────────
+
+        /// <summary>보드 아래 기물 오브젝트 수를 센다. 새 판에서 기물이 겹치거나 남지 않았는지 확인용.</summary>
+        [ContextMenu("디버그/기물 수 출력")]
+        public void DebugLogPieceCount()
+        {
+            // Edit 모드에서는 GameFlow.Awake가 돌지 않아 보드가 없다
+            if (!Application.isPlaying)
+            {
+                Debug.LogWarning("[WizardChess 디버그] Play 중에만 쓸 수 있어요");
+                return;
+            }
+            int objects = 0, inArray = 0, onBoard = 0;
+            foreach (Transform child in transform)
+                if (child.GetComponent<BoardCell>() != null && !child.name.StartsWith("Square_")) objects++;
+            foreach (var po in pieceObjects) if (po != null) inArray++;
+            if (gameFlow != null)
+                for (int x = 0; x < 8; x++)
+                    for (int y = 0; y < 8; y++)
+                        if (!gameFlow.GetPiece(x, y).IsEmpty) onBoard++;
+            Debug.Log("[WizardChess 디버그] 기물 오브젝트 " + objects + "개, 배열 " + inArray + "개, 보드 " + onBoard + "개");
         }
 
         // ───────────────────────── 유틸 ─────────────────────────

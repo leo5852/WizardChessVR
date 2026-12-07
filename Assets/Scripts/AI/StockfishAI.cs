@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using WizardChess.Core;
@@ -37,7 +38,13 @@ namespace WizardChess.AI
         const string AndroidEngineFileName = "libstockfish.so";
 
         Process process;
+        // 엔진과 주고받는 한 번의 탐색(명령 → bestmove 읽기)을 한 스레드만 하게 한다.
         readonly object sync = new object();
+        // 엔진 입력은 탐색 스레드와 CancelSearch(메인 스레드)가 같이 쓰므로 쓰기만 따로 잠근다.
+        // 탐색 스레드의 세대 검사~go 전송과 CancelSearch의 세대 증가~stop 전송도 이 잠금으로 서로 막는다.
+        readonly object writeSync = new object();
+        // CancelSearch마다 1씩 오른다. 요청을 만든 뒤 값이 바뀌었으면 그 요청은 버려진 것이다.
+        int generation;
 
         public override Task<Move?> ChooseMoveAsync(Board board)
         {
@@ -51,6 +58,7 @@ namespace WizardChess.AI
 
             string fen = board.ToFen();
             int depth = searchDepth, skill = skillLevel;
+            int requestGeneration = Volatile.Read(ref generation);
 
             return Task.Run(() =>
             {
@@ -60,11 +68,22 @@ namespace WizardChess.AI
                     lock (sync)
                     {
                         EnsureStarted(fullPath);
-                        Send("setoption name Skill Level value " + skill);
-                        Send("position fen " + fen);
-                        Send("go depth " + depth);
+                        // 세대 검사부터 go 전송까지를 CancelSearch와 같은 잠금으로 묶는다.
+                        // 그래야 취소는 "go 전"(여기서 걸러짐) 아니면 "go 후"(stop이 탐색을 멈춤) 둘 중 하나가 된다.
+                        // 검사와 go 사이에 취소가 끼면, 쉬고 있는 엔진이 stop을 무시하고 버려진 탐색을 끝까지 한다.
+                        lock (writeSync)
+                        {
+                            // 기다리는 동안 새 판이 시작됐거나 기권했으면 탐색하지 않는다
+                            if (requestGeneration != Volatile.Read(ref generation)) return (Move?)null;
+                            Send("setoption name Skill Level value " + skill);
+                            Send("position fen " + fen);
+                            Send("go depth " + depth);
+                        }
+                        // 응답 읽기는 writeSync 밖에서 해야 CancelSearch가 stop을 보낼 수 있다
                         bestLine = ReadUntil("bestmove");   // 예: "bestmove e2e4 ponder e7e5"
                     }
+                    // stop으로 끝난 탐색의 수는 쓰지 않는다
+                    if (requestGeneration != Volatile.Read(ref generation)) return (Move?)null;
 
                     string[] parts = bestLine.Split(' ');
                     if (parts.Length < 2 || parts[1] == "(none)") return (Move?)null;
@@ -80,6 +99,28 @@ namespace WizardChess.AI
                     return (Move?)null;
                 }
             });
+        }
+
+        /// <summary>
+        /// 진행 중인 탐색을 멈추고(UCI stop), 잠금을 기다리는 요청은 탐색하지 않고 끝나게 한다.
+        /// </summary>
+        /// <remarks>stop을 받은 엔진은 바로 bestmove를 내므로, 탐색 중이던 스레드가 그 줄을 읽고 잠금을 푼다.
+        /// 엔진이 쉬고 있으면 stop은 무시된다.</remarks>
+        public override void CancelSearch()
+        {
+            // 탐색 스레드의 "세대 검사 → go 전송"과 겹치지 않도록 writeSync 안에서 세대를 올리고 stop을 보낸다
+            lock (writeSync)
+            {
+                Interlocked.Increment(ref generation);
+                try
+                {
+                    if (process != null && !process.HasExited) Send("stop");
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("Stockfish stop 전송 실패: " + e.Message);
+                }
+            }
         }
 
         string cachedEnginePath;
@@ -149,8 +190,11 @@ namespace WizardChess.AI
 
         void Send(string command)
         {
-            process.StandardInput.WriteLine(command);
-            process.StandardInput.Flush();
+            lock (writeSync)
+            {
+                process.StandardInput.WriteLine(command);
+                process.StandardInput.Flush();
+            }
         }
 
         string ReadUntil(string prefix)

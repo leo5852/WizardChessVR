@@ -12,6 +12,18 @@ namespace WizardChess.Core
     public enum PieceColor { White, Black }
     public enum GameResult { Ongoing, WhiteWins, BlackWins, Draw }
 
+    /// <summary>게임이 끝난 이유. 결과 화면에 그대로 보여준다. 진행 중이면 None.</summary>
+    public enum GameEndReason
+    {
+        None,
+        Checkmate,
+        Stalemate,
+        InsufficientMaterial,   // 기물 부족 (킹 대 킹, 킹+나이트 대 킹 등)
+        ThreefoldRepetition,    // 같은 배치가 같은 차례에 세 번
+        FiftyMoveRule,          // 양쪽 50수 동안 캡처도 폰 이동도 없음
+        Resignation             // 기권 (Board는 모른다. GameFlow가 정한다)
+    }
+
     public static class PieceColorExtensions
     {
         public static PieceColor Opponent(this PieceColor c)
@@ -113,39 +125,120 @@ namespace WizardChess.Core
         }
 
         /// <summary>FEN 문자열로 보드를 만든다. 특정 상황(체크메이트 직전 등)을 테스트할 때 유용.</summary>
+        /// <remarks>
+        /// 형식만 검사한다(행 8개, 행마다 8칸, 기물 글자, 차례, 캐슬링, 앙파상 칸, 수 카운터).
+        /// 킹이 하나씩 있는지 같은 배치의 타당성은 부르는 쪽이 본다.
+        /// 뒤쪽 필드(차례 이후)는 생략할 수 있고, 생략하면 백 차례·캐슬링 없음·0·1로 본다.
+        /// </remarks>
+        /// <exception cref="ArgumentException">형식이 잘못된 FEN</exception>
         public static Board FromFen(string fen)
         {
+            if (string.IsNullOrWhiteSpace(fen)) throw new ArgumentException("FEN이 비어 있습니다");
             var b = new Board();
             string[] parts = fen.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 6) throw new ArgumentException("잘못된 FEN(필드가 6개보다 많음): " + fen);
             string[] rows = parts[0].Split('/');
-            if (rows.Length != 8) throw new ArgumentException("잘못된 FEN: " + fen);
+            if (rows.Length != 8) throw new ArgumentException("잘못된 FEN(행이 8개가 아님): " + fen);
 
             for (int r = 0; r < 8; r++)
             {
                 int y = 7 - r, x = 0;
                 foreach (char ch in rows[r])
                 {
-                    if (char.IsDigit(ch)) { x += ch - '0'; continue; }
-                    var color = char.IsUpper(ch) ? PieceColor.White : PieceColor.Black;
-                    b.squares[x, y] = new Piece(TypeFromChar(ch), color);
-                    x++;
+                    if (ch >= '1' && ch <= '8') { x += ch - '0'; }
+                    else
+                    {
+                        var type = TypeFromChar(ch);
+                        if (type == PieceType.None || x >= 8)
+                            throw new ArgumentException("잘못된 FEN(" + (8 - r) + "행): " + fen);
+                        var color = char.IsUpper(ch) ? PieceColor.White : PieceColor.Black;
+                        b.squares[x, y] = new Piece(type, color);
+                        x++;
+                    }
+                    if (x > 8) throw new ArgumentException("잘못된 FEN(" + (8 - r) + "행이 8칸을 넘음): " + fen);
                 }
+                if (x != 8) throw new ArgumentException("잘못된 FEN(" + (8 - r) + "행이 8칸이 아님): " + fen);
             }
 
+            if (parts.Length > 1 && parts[1] != "w" && parts[1] != "b")
+                throw new ArgumentException("잘못된 FEN(차례는 w 또는 b): " + fen);
             b.SideToMove = (parts.Length > 1 && parts[1] == "b") ? PieceColor.Black : PieceColor.White;
+
             string castling = parts.Length > 2 ? parts[2] : "-";
+            if (castling != "-")
+                foreach (char ch in castling)
+                    if ("KQkq".IndexOf(ch) < 0) throw new ArgumentException("잘못된 FEN(캐슬링): " + fen);
             b.WhiteCastleKing = castling.Contains("K");
             b.WhiteCastleQueen = castling.Contains("Q");
             b.BlackCastleKing = castling.Contains("k");
             b.BlackCastleQueen = castling.Contains("q");
+
             if (parts.Length > 3 && parts[3] != "-")
             {
-                b.EnPassantX = parts[3][0] - 'a';
-                b.EnPassantY = parts[3][1] - '1';
+                string ep = parts[3];
+                if (ep.Length != 2 || ep[0] < 'a' || ep[0] > 'h' || (ep[1] != '3' && ep[1] != '6'))
+                    throw new ArgumentException("잘못된 FEN(앙파상 칸): " + fen);
+                b.EnPassantX = ep[0] - 'a';
+                b.EnPassantY = ep[1] - '1';
             }
-            if (parts.Length > 4) b.HalfmoveClock = int.Parse(parts[4]);
-            if (parts.Length > 5) b.FullmoveNumber = int.Parse(parts[5]);
+
+            int n;
+            if (parts.Length > 4)
+            {
+                if (!int.TryParse(parts[4], out n) || n < 0) throw new ArgumentException("잘못된 FEN(50수 카운터): " + fen);
+                b.HalfmoveClock = n;
+            }
+            if (parts.Length > 5)
+            {
+                if (!int.TryParse(parts[5], out n) || n < 1) throw new ArgumentException("잘못된 FEN(수 번호): " + fen);
+                b.FullmoveNumber = n;
+            }
             return b;
+        }
+
+        /// <summary>
+        /// 형식은 맞지만 둘 수 없는 배치인지 본다. 문제가 없으면 null, 있으면 이유.
+        /// </summary>
+        /// <remarks>
+        /// 킹이 하나씩인지, 끝줄에 폰이 없는지, 차례가 아닌 쪽이 체크가 아닌지,
+        /// 앙파상 칸이 "상대 폰이 방금 두 칸 전진했다"는 배치와 맞는지 본다.
+        /// 앙파상 칸이 맞기만 하면, 그 칸을 잡을 수 있는 폰이 없어도 허용한다(FEN은 두 칸 전진 뒤 늘 칸을 적는다).
+        /// </remarks>
+        public string Validate()
+        {
+            int whiteKings = 0, blackKings = 0;
+            for (int x = 0; x < 8; x++)
+                for (int y = 0; y < 8; y++)
+                {
+                    Piece p = squares[x, y];
+                    if (p.Type == PieceType.King)
+                    {
+                        if (p.Color == PieceColor.White) whiteKings++; else blackKings++;
+                    }
+                    if (p.Type == PieceType.Pawn && (y == 0 || y == 7))
+                        return "폰이 1랭크나 8랭크에 있음 (" + SquareName(x, y) + ")";
+                }
+            if (whiteKings != 1 || blackKings != 1)
+                return "킹이 백 " + whiteKings + "개, 흑 " + blackKings + "개 (각각 하나여야 함)";
+            if (IsInCheck(SideToMove.Opponent()))
+                return "차례가 아닌 쪽이 체크 상태";
+
+            if (EnPassantX >= 0)
+            {
+                // 방금 두 칸 전진한 쪽 = 차례가 아닌 쪽
+                PieceColor mover = SideToMove.Opponent();
+                int dir = mover == PieceColor.White ? 1 : -1;
+                int epRank = mover == PieceColor.White ? 2 : 5;            // 지나간 칸: 3랭크 또는 6랭크
+                int x = EnPassantX;
+                string name = SquareName(EnPassantX, EnPassantY);
+                if (EnPassantY != epRank)
+                    return "앙파상 칸 " + name + "이 차례와 맞지 않음";
+                if (!squares[x, epRank].IsEmpty || !squares[x, epRank - dir].IsEmpty)
+                    return "앙파상 칸 " + name + "이나 그 출발 칸이 비어 있지 않음";
+                if (!IsPiece(x, epRank + dir, PieceType.Pawn, mover))
+                    return "앙파상 칸 " + name + " 앞에 두 칸 전진한 폰이 없음";
+            }
+            return null;
         }
 
         public Board Clone()
@@ -394,13 +487,109 @@ namespace WizardChess.Core
 
         public GameResult GetResult()
         {
+            GameEndReason reason;
+            return GetResult(out reason);
+        }
+
+        /// <summary>
+        /// 결과와 끝난 이유를 판정한다. 무승부는 모두 자동으로 처리한다(규칙 확정서).
+        /// </summary>
+        /// <param name="reason">끝난 이유. 진행 중이면 None.</param>
+        /// <param name="history">3회 반복을 판정할 기록. null이면 3회 반복은 보지 않는다(Board 혼자서는 지난 배치를 모른다).</param>
+        public GameResult GetResult(out GameEndReason reason, PositionHistory history = null)
+        {
+            // 체크메이트·스테일메이트를 먼저 본다. 50수째에 체크메이트가 나면 체크메이트가 우선이다.
             if (GetLegalMoves().Count == 0)
             {
-                if (!IsInCheck(SideToMove)) return GameResult.Draw;   // 스테일메이트
+                if (!IsInCheck(SideToMove))
+                {
+                    reason = GameEndReason.Stalemate;
+                    return GameResult.Draw;
+                }
+                reason = GameEndReason.Checkmate;
                 return SideToMove == PieceColor.White ? GameResult.BlackWins : GameResult.WhiteWins;
             }
-            if (HalfmoveClock >= 100) return GameResult.Draw;          // 50수 규칙
+            if (HasInsufficientMaterial())
+            {
+                reason = GameEndReason.InsufficientMaterial;
+                return GameResult.Draw;
+            }
+            if (HalfmoveClock >= 100)
+            {
+                reason = GameEndReason.FiftyMoveRule;
+                return GameResult.Draw;
+            }
+            if (history != null && history.CountOf(this) >= 3)
+            {
+                reason = GameEndReason.ThreefoldRepetition;
+                return GameResult.Draw;
+            }
+            reason = GameEndReason.None;
             return GameResult.Ongoing;
+        }
+
+        /// <summary>
+        /// 양쪽 모두 체크메이트를 만들 수 없는 기물만 남았는지.
+        /// 킹 대 킹, 킹+마이너 1개 대 킹, 그리고 남은 마이너가 모두 같은 색 칸의 비숍인 경우다.
+        /// </summary>
+        /// <remarks>킹+나이트 대 킹+나이트처럼 상대가 도와주면 메이트가 나는 배치는 무승부로 보지 않는다.</remarks>
+        public bool HasInsufficientMaterial()
+        {
+            int minors = 0, knights = 0;
+            bool bishopOnLight = false, bishopOnDark = false;
+            for (int x = 0; x < 8; x++)
+                for (int y = 0; y < 8; y++)
+                {
+                    switch (squares[x, y].Type)
+                    {
+                        case PieceType.Pawn:
+                        case PieceType.Rook:
+                        case PieceType.Queen:
+                            return false;
+                        case PieceType.Knight:
+                            minors++; knights++;
+                            break;
+                        case PieceType.Bishop:
+                            minors++;
+                            if ((x + y) % 2 == 0) bishopOnDark = true; else bishopOnLight = true;   // a1은 어두운 칸
+                            break;
+                    }
+                }
+            if (minors <= 1) return true;
+            // 나이트 없이 비숍만 남았고, 모두 같은 색 칸이면 어느 쪽도 메이트를 못 만든다
+            return knights == 0 && !(bishopOnLight && bishopOnDark);
+        }
+
+        /// <summary>
+        /// 3회 반복 판정용 배치 키: 기물 배치, 차례, 캐슬링 권리, 앙파상 칸.
+        /// </summary>
+        /// <remarks>
+        /// 앙파상 칸은 실제로 앙파상을 둘 수 있을 때만 넣는다. FEN은 폰이 2칸 갈 때마다 칸을 적어서,
+        /// 그대로 쓰면 같은 배치를 다른 배치로 센다.
+        /// </remarks>
+        public string PositionKey()
+        {
+            string fen = ToFen();
+            // FEN 앞 세 필드(배치, 차례, 캐슬링)
+            int third = IndexOfNth(fen, ' ', 3);
+            string key = fen.Substring(0, third);
+
+            bool epPossible = false;
+            if (EnPassantX >= 0)
+                foreach (var m in GetLegalMoves())
+                    if (m.IsEnPassant) { epPossible = true; break; }
+            return key + (epPossible ? " " + SquareName(EnPassantX, EnPassantY) : " -");
+        }
+
+        static int IndexOfNth(string s, char c, int n)
+        {
+            int idx = -1;
+            for (int i = 0; i < n; i++)
+            {
+                idx = s.IndexOf(c, idx + 1);
+                if (idx < 0) return s.Length;
+            }
+            return idx;
         }
 
         // ───────────────────────── 표기 변환 ─────────────────────────
@@ -492,5 +681,37 @@ namespace WizardChess.Core
             var p = squares[x, y];
             return p.Type == type && p.Color == color;
         }
+    }
+
+    /// <summary>
+    /// 지금까지 나온 배치를 세어 3회 반복을 판정한다.
+    /// </summary>
+    /// <remarks>
+    /// Board.MakeMove는 합법수 계산 중 복사본에서도 수없이 불리므로 Board 안에 기록을 두지 않고,
+    /// 실제 게임의 수를 두는 쪽(GameFlow)이 수를 둘 때마다 Record한다.
+    /// </remarks>
+    public class PositionHistory
+    {
+        readonly Dictionary<string, int> counts = new Dictionary<string, int>();
+
+        /// <summary>board의 현재 배치를 한 번 센다. 센 뒤의 횟수를 돌려준다.</summary>
+        public int Record(Board board)
+        {
+            string key = board.PositionKey();
+            int n;
+            counts.TryGetValue(key, out n);
+            counts[key] = ++n;
+            return n;
+        }
+
+        /// <summary>board의 현재 배치가 지금까지 몇 번 나왔는지</summary>
+        public int CountOf(Board board)
+        {
+            int n;
+            counts.TryGetValue(board.PositionKey(), out n);
+            return n;
+        }
+
+        public void Clear() { counts.Clear(); }
     }
 }

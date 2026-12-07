@@ -12,5 +12,12 @@ namespace WizardChess.AI
     {
         /// <summary>둘 수를 고른다. 실패하면 null을 돌려준다.</summary>
         public abstract Task<Move?> ChooseMoveAsync(Board board);
+
+        /// <summary>
+        /// 진행 중이거나 대기 중인 탐색을 버린다. 새 판을 시작하거나 기권할 때 GameFlow가 부른다.
+        /// </summary>
+        /// <remarks>버려진 요청의 Task는 null로 끝날 수 있다(GameFlow는 이미 그 결과를 기다리지 않는다).
+        /// 즉시 답하는 AI는 할 일이 없으므로 기본 구현은 비어 있다.</remarks>
+        public virtual void CancelSearch() { }
     }
 }

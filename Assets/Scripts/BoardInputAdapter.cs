@@ -63,12 +63,16 @@ namespace WizardChess
         {
             BoardCell.Selected += OnCellSelected;
             gameFlow.OnMoveDecided += OnMoveDecided;
+            gameFlow.OnGameStarted += ClearSelection;
+            gameFlow.OnGameOver += OnGameOver;
         }
 
         void OnDisable()
         {
             // static 이벤트는 해제하지 않으면 파괴된 뒤에도 계속 불리므로 꼭 뺀다.
             gameFlow.OnMoveDecided -= OnMoveDecided;
+            gameFlow.OnGameStarted -= ClearSelection;
+            gameFlow.OnGameOver -= OnGameOver;
             BoardCell.Selected -= OnCellSelected;
         }
 
@@ -189,6 +193,12 @@ namespace WizardChess
 
         // 누가 수를 냈든(클릭, 음성, 걷기) 수가 정해졌으니 선택을 푼다.
         void OnMoveDecided(Move move)
+        {
+            ClearSelection();
+        }
+
+        // 기권처럼 내 차례 도중에 판이 끝나면 남은 선택 표시를 지운다.
+        void OnGameOver(GameResult result)
         {
             ClearSelection();
         }
