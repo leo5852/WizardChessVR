@@ -145,37 +145,38 @@ namespace WizardChess.Command
             { "queens", "queen" }, { "quinn", "queen" }, { "quin", "queen" }, { "queeen", "queen" },
             { "rooks", "rook" }, { "rock", "rook" }, { "rocks", "rook" }, { "brook", "rook" }, { "ruk", "rook" }, { "look", "rook" },
             { "bishops", "bishop" }, { "bishup", "bishop" },
-            { "knights", "knight" }, { "night", "knight" }, { "nights", "knight" }, { "nite", "knight" }, { "nait", "knight" },
+            { "knights", "knight" }, { "night", "knight" }, { "nights", "knight" }, { "nite", "knight" }, { "nait", "knight" }, { "nice", "knight" }, { "light", "knight" },
             { "pawns", "pawn" }, { "pon", "pawn" }, { "porn", "pawn" }, { "pond", "pawn" }, { "prawn", "pawn" }, { "paun", "pawn" }, { "pown", "pawn" },
+            { "pun", "pawn" }, { "pan", "pawn" }, { "phone", "pawn" }, { "fawn", "pawn" }, { "pong", "pawn" }, { "pound", "pawn" }, { "born", "pawn" }, { "upon", "pawn" },
             { "take", "takes" }, { "took", "takes" }, { "taking", "takes" }, { "taken", "takes" }, { "tex", "takes" }, { "tax", "takes" }, { "tick", "takes" },
             { "castle", "castles" }, { "castling", "castles" }, { "cassel", "castles" }, { "castel", "castles" }, { "castile", "castles" },
             { "sides", "side" }, { "site", "side" }, { "sight", "side" },
         };
 
-        // 칸 이름의 파일 글자로 들리는 낱말 → a~h
+        // 칸 이름의 파일 글자로 들리는 낱말 → a~h. 한국식 발음 받아쓰기 포함 ("이 포" → "eat for"). 랭크 숫자 바로 앞에서만 쓴다
         static readonly Dictionary<string, string> FileWords = new Dictionary<string, string>
         {
-            { "a", "a" }, { "ay", "a" }, { "hey", "a" },
-            { "b", "b" }, { "be", "b" }, { "bee", "b" }, { "bi", "b" },
+            { "a", "a" }, { "ay", "a" }, { "hey", "a" }, { "eh", "a" }, { "ei", "a" }, { "hay", "a" },
+            { "b", "b" }, { "be", "b" }, { "bee", "b" }, { "bi", "b" }, { "v", "b" }, { "vee", "b" }, { "beat", "b" },
             { "c", "c" }, { "see", "c" }, { "sea", "c" }, { "cee", "c" }, { "si", "c" }, { "she", "c" },
-            { "d", "d" }, { "dee", "d" }, { "di", "d" }, { "the", "d" },
-            { "e", "e" }, { "ee", "e" }, { "eee", "e" },
-            { "f", "f" }, { "ef", "f" }, { "eff", "f" }, { "if", "f" },
+            { "d", "d" }, { "dee", "d" }, { "di", "d" }, { "the", "d" }, { "de", "d" }, { "t", "d" },
+            { "e", "e" }, { "ee", "e" }, { "eee", "e" }, { "eat", "e" }, { "it", "e" }, { "ye", "e" }, { "yi", "e" },
+            { "f", "f" }, { "ef", "f" }, { "eff", "f" }, { "if", "f" }, { "after", "f" }, { "app", "f" }, { "s", "f" },
             { "g", "g" }, { "gee", "g" }, { "jee", "g" }, { "ji", "g" }, { "jeez", "g" },
-            { "h", "h" }, { "aitch", "h" }, { "age", "h" }, { "each", "h" }, { "ach", "h" }, { "edge", "h" },
+            { "h", "h" }, { "aitch", "h" }, { "age", "h" }, { "each", "h" }, { "ach", "h" }, { "edge", "h" }, { "etch", "h" }, { "itchy", "h" },
         };
 
         // 랭크 숫자로 들리는 낱말 → 1~8. 파일 글자 바로 뒤에서만 쓴다 ("to"가 "2"가 되지 않게)
         static readonly Dictionary<string, string> RankWords = new Dictionary<string, string>
         {
             { "1", "1" }, { "one", "1" }, { "won", "1" }, { "wan", "1" },
-            { "2", "2" }, { "two", "2" }, { "to", "2" }, { "too", "2" },
-            { "3", "3" }, { "three", "3" }, { "tree", "3" }, { "free", "3" },
-            { "4", "4" }, { "four", "4" }, { "for", "4" }, { "fore", "4" },
-            { "5", "5" }, { "five", "5" },
-            { "6", "6" }, { "six", "6" }, { "sex", "6" }, { "sicks", "6" },
-            { "7", "7" }, { "seven", "7" },
-            { "8", "8" }, { "eight", "8" }, { "ate", "8" },
+            { "2", "2" }, { "two", "2" }, { "to", "2" }, { "too", "2" }, { "tu", "2" }, { "do", "2" },
+            { "3", "3" }, { "three", "3" }, { "tree", "3" }, { "free", "3" }, { "sri", "3" }, { "street", "3" },
+            { "4", "4" }, { "four", "4" }, { "for", "4" }, { "fore", "4" }, { "poe", "4" }, { "po", "4" }, { "pour", "4" }, { "poor", "4" }, { "poop", "4" }, { "pho", "4" }, { "foe", "4" }, { "fo", "4" }, { "far", "4" },
+            { "5", "5" }, { "five", "5" }, { "fife", "5" }, { "pipe", "5" }, { "pie", "5" },
+            { "6", "6" }, { "six", "6" }, { "sex", "6" }, { "sicks", "6" }, { "sick", "6" }, { "seeks", "6" }, { "sucks", "6" },
+            { "7", "7" }, { "seven", "7" }, { "sevens", "7" }, { "heaven", "7" },
+            { "8", "8" }, { "eight", "8" }, { "ate", "8" }, { "eighth", "8" }, { "ait", "8" },
         };
 
         /// <summary>

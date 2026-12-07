@@ -195,7 +195,8 @@ namespace WizardChess.Command
             heard.Clear();
             if (phrase.Length == 0) { command.SetEngineMessage("아무 말도 듣지 못했어요"); yield break; }
             Debug.Log("[WizardChess] 음성 받아쓰기: \"" + phrase + "\"");
-            command.HandleTranscript(phrase);
+            VoiceResult result = command.HandleTranscript(phrase);
+            Debug.Log("[WizardChess] 음성 결과: " + VoiceCommand.Describe(result) + " (닮음 " + command.LastScore.ToString("0.00") + ", 대사 \"" + command.LastLine + "\")");
         }
 
         static string Join(string a, string b)
