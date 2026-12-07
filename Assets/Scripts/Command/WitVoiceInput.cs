@@ -35,6 +35,8 @@ namespace WizardChess.Command
         string notReadyMessage = "";   // 음성 인식을 켜지 못한 이유 (패널에 보여줌)
         InputAction talkAction;
         bool handledThisPress;   // 한 번 누를 때 받아쓰기를 한 번만 처리 (중복 확정 방지)
+        // Wit는 한 번 말한 것을 "확" / "정"처럼 여러 조각의 확정본으로 보낼 수 있다. 요청이 끝날 때 모아서 처리한다.
+        readonly System.Text.StringBuilder heard = new System.Text.StringBuilder();
         Coroutine pendingStop;   // 버튼을 뗀 뒤 조금 더 듣고 끊기
         readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
 
@@ -143,6 +145,7 @@ namespace WizardChess.Command
             }
             if (voice.Active) return;
             handledThisPress = false;
+            heard.Clear();
             // 소리 크기를 기다리지 않고 누른 순간부터 듣는다. 못 켜면 SDK가 이유를 콘솔에 남긴다.
             if (voice.ActivateImmediately(new Meta.WitAi.Requests.VoiceServiceRequestEvents()) == null)
                 command.SetEngineMessage("음성을 시작하지 못했어요 (콘솔 확인)");
@@ -167,28 +170,39 @@ namespace WizardChess.Command
 
         void OnStartListening() => mainThread.Enqueue(() => command.SetListening(true));
         void OnStoppedListening() => mainThread.Enqueue(() => command.SetListening(false));
-        void OnPartial(string text) => mainThread.Enqueue(() => command.SetPartial(text));
+        // 중간 받아쓰기는 지금까지 확정된 조각 뒤에 붙여 보여준다
+        void OnPartial(string text) => mainThread.Enqueue(() => command.SetPartial(Join(heard.ToString(), text)));
 
         void OnFull(string text) => mainThread.Enqueue(() =>
         {
-            Debug.Log("[WizardChess] 음성 받아쓰기: \"" + text + "\"");
-            if (handledThisPress) return;
-            handledThisPress = true;
-            if (string.IsNullOrWhiteSpace(text)) { command.SetEngineMessage("아무 말도 듣지 못했어요"); return; }
-            command.HandleTranscript(text);
+            Debug.Log("[WizardChess] 음성 받아쓰기 조각: \"" + text + "\"");
+            if (handledThisPress || string.IsNullOrWhiteSpace(text)) return;
+            string joined = Join(heard.ToString(), text);
+            heard.Clear().Append(joined);
+            command.SetPartial(joined);
         });
 
-        // 받아쓰기 없이 요청이 끝났으면 (말이 없었거나 너무 짧음) 그렇다고 알린다
-        // 완료가 받아쓰기보다 먼저 올 수도 있어 잠깐 기다린 뒤 본다.
-        void OnRequestCompleted() => mainThread.Enqueue(() => StartCoroutine(ReportIfNothingHeard()));
+        // 요청이 끝나면 모은 조각을 한 문장으로 처리한다. 마지막 조각이 완료보다 늦게 올 수 있어 잠깐 기다린다.
+        void OnRequestCompleted() => mainThread.Enqueue(() => StartCoroutine(FinishPress()));
 
-        System.Collections.IEnumerator ReportIfNothingHeard()
+        System.Collections.IEnumerator FinishPress()
         {
             yield return new WaitForSecondsRealtime(0.3f);
             command.SetListening(false);
             if (handledThisPress) yield break;
             handledThisPress = true;
-            command.SetEngineMessage("아무 말도 듣지 못했어요");
+            string phrase = heard.ToString();
+            heard.Clear();
+            if (phrase.Length == 0) { command.SetEngineMessage("아무 말도 듣지 못했어요"); yield break; }
+            Debug.Log("[WizardChess] 음성 받아쓰기: \"" + phrase + "\"");
+            command.HandleTranscript(phrase);
+        }
+
+        static string Join(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a)) return b ?? "";
+            if (string.IsNullOrEmpty(b)) return a;
+            return a + " " + b;
         }
 
         void OnError(string error, string message) => mainThread.Enqueue(() =>
