@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
 using WizardChess.Core;
@@ -37,7 +38,12 @@ namespace WizardChess.AI
         const string AndroidEngineFileName = "libstockfish.so";
 
         Process process;
+        // 엔진과 주고받는 한 번의 탐색(명령 → bestmove 읽기)을 한 스레드만 하게 한다.
         readonly object sync = new object();
+        // 엔진 입력은 탐색 스레드와 CancelSearch(메인 스레드)가 같이 쓰므로 쓰기만 따로 잠근다.
+        readonly object writeSync = new object();
+        // CancelSearch마다 1씩 오른다. 요청을 만든 뒤 값이 바뀌었으면 그 요청은 버려진 것이다.
+        int generation;
 
         public override Task<Move?> ChooseMoveAsync(Board board)
         {
@@ -51,6 +57,7 @@ namespace WizardChess.AI
 
             string fen = board.ToFen();
             int depth = searchDepth, skill = skillLevel;
+            int requestGeneration = Volatile.Read(ref generation);
 
             return Task.Run(() =>
             {
@@ -59,6 +66,8 @@ namespace WizardChess.AI
                     string bestLine;
                     lock (sync)
                     {
+                        // 기다리는 동안 새 판이 시작됐거나 기권했으면 탐색하지 않는다
+                        if (requestGeneration != Volatile.Read(ref generation)) return (Move?)null;
                         EnsureStarted(fullPath);
                         Send("setoption name Skill Level value " + skill);
                         Send("position fen " + fen);
@@ -80,6 +89,24 @@ namespace WizardChess.AI
                     return (Move?)null;
                 }
             });
+        }
+
+        /// <summary>
+        /// 진행 중인 탐색을 멈추고(UCI stop), 잠금을 기다리는 요청은 탐색하지 않고 끝나게 한다.
+        /// </summary>
+        /// <remarks>stop을 받은 엔진은 바로 bestmove를 내므로, 탐색 중이던 스레드가 그 줄을 읽고 잠금을 푼다.
+        /// 엔진이 쉬고 있으면 stop은 무시된다.</remarks>
+        public override void CancelSearch()
+        {
+            Interlocked.Increment(ref generation);
+            try
+            {
+                if (process != null && !process.HasExited) Send("stop");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("Stockfish stop 전송 실패: " + e.Message);
+            }
         }
 
         string cachedEnginePath;
@@ -149,8 +176,11 @@ namespace WizardChess.AI
 
         void Send(string command)
         {
-            process.StandardInput.WriteLine(command);
-            process.StandardInput.Flush();
+            lock (writeSync)
+            {
+                process.StandardInput.WriteLine(command);
+                process.StandardInput.Flush();
+            }
         }
 
         string ReadUntil(string prefix)

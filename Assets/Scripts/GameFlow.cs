@@ -93,7 +93,7 @@ namespace WizardChess
         /// <summary>현재 수 번호(백이 둘 때 늘어남, 1부터). 결과 화면의 "둔 수"에 쓴다.</summary>
         public int FullmoveNumber => board.FullmoveNumber;
         /// <summary>지금 플레이어가 수를 낼 수 있으면 true</summary>
-        public bool IsPlayerTurn => !busy && !gameOver && board.SideToMove == playerColor;
+        public bool IsPlayerTurn => gameStarted && !busy && !gameOver && board.SideToMove == playerColor;
 
         // ───────────────────────── 보드 조회 ─────────────────────────
         // Board는 MakeMove가 public이라 통째로 내주지 않고, 필요한 조회만 열어 둔다.
@@ -154,10 +154,17 @@ namespace WizardChess
                 Debug.LogError("[WizardChess] 잘못된 FEN이라 새 판을 시작하지 못했습니다: " + fen + "\n" + e.Message);
                 return false;
             }
+            string invalid = ValidatePosition(next);
+            if (invalid != null)
+            {
+                Debug.LogError("[WizardChess] 둘 수 없는 배치라 새 판을 시작하지 못했습니다: " + invalid + "\n" + fen);
+                return false;
+            }
 
-            // 이전 판의 AI 대기와 연출 코루틴을 모두 멈춘다. 연출 코루틴도 GameFlow가 돌리므로 같이 멈춘다.
-            // (Stockfish가 이미 생각 중이면 그 결과는 버려진다.)
+            // 이전 판의 AI 대기와 연출 코루틴을 모두 멈추고, AI가 하던 탐색도 버린다.
+            // 연출 코루틴도 GameFlow가 돌리므로 같이 멈춘다.
             StopAllCoroutines();
+            if (ai != null) ai.CancelSearch();
 
             gameStarted = true;
             playerColor = color;
@@ -181,11 +188,34 @@ namespace WizardChess
         {
             if (!gameStarted || gameOver) return false;
 
-            // 진행 중인 AI 차례와 연출을 멈춘다. 수는 보드에 반영되지 않는다.
+            // 진행 중인 AI 차례와 연출을 멈추고 AI 탐색도 버린다. 수는 보드에 반영되지 않는다.
             StopAllCoroutines();
+            if (ai != null) ai.CancelSearch();
             EndGame(playerColor == PieceColor.White ? GameResult.BlackWins : GameResult.WhiteWins,
                     GameEndReason.Resignation);
             return true;
+        }
+
+        /// <summary>FEN 형식은 맞지만 둘 수 없는 배치인지 본다. 문제가 없으면 null.</summary>
+        static string ValidatePosition(Board b)
+        {
+            int whiteKings = 0, blackKings = 0;
+            for (int x = 0; x < 8; x++)
+                for (int y = 0; y < 8; y++)
+                {
+                    Piece p = b[x, y];
+                    if (p.Type == PieceType.King)
+                    {
+                        if (p.Color == PieceColor.White) whiteKings++; else blackKings++;
+                    }
+                    if (p.Type == PieceType.Pawn && (y == 0 || y == 7))
+                        return "폰이 1랭크나 8랭크에 있음 (" + Board.SquareName(x, y) + ")";
+                }
+            if (whiteKings != 1 || blackKings != 1)
+                return "킹이 백 " + whiteKings + "개, 흑 " + blackKings + "개 (각각 하나여야 함)";
+            if (b.IsInCheck(b.SideToMove.Opponent()))
+                return "차례가 아닌 쪽이 체크 상태";
+            return null;
         }
 
         /// <summary>화면들이 새 보드를 그리게 한 뒤 첫 턴을 시작한다.</summary>
@@ -257,6 +287,8 @@ namespace WizardChess
         /// </remarks>
         private void BeginTurn()
         {
+            // 개발자 도구가 StartNewGame 없이 board를 바꾸고 BeginTurn을 부르는 경우도 시작한 판으로 본다
+            gameStarted = true;
             if (SideToMove == PlayerColor)
             {
                 busy = false;

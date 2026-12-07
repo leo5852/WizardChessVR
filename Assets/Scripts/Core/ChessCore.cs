@@ -125,38 +125,74 @@ namespace WizardChess.Core
         }
 
         /// <summary>FEN 문자열로 보드를 만든다. 특정 상황(체크메이트 직전 등)을 테스트할 때 유용.</summary>
+        /// <remarks>
+        /// 형식만 검사한다(행 8개, 행마다 8칸, 기물 글자, 차례, 캐슬링, 앙파상 칸, 수 카운터).
+        /// 킹이 하나씩 있는지 같은 배치의 타당성은 부르는 쪽이 본다.
+        /// 뒤쪽 필드(차례 이후)는 생략할 수 있고, 생략하면 백 차례·캐슬링 없음·0·1로 본다.
+        /// </remarks>
+        /// <exception cref="ArgumentException">형식이 잘못된 FEN</exception>
         public static Board FromFen(string fen)
         {
+            if (string.IsNullOrWhiteSpace(fen)) throw new ArgumentException("FEN이 비어 있습니다");
             var b = new Board();
             string[] parts = fen.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 6) throw new ArgumentException("잘못된 FEN(필드가 6개보다 많음): " + fen);
             string[] rows = parts[0].Split('/');
-            if (rows.Length != 8) throw new ArgumentException("잘못된 FEN: " + fen);
+            if (rows.Length != 8) throw new ArgumentException("잘못된 FEN(행이 8개가 아님): " + fen);
 
             for (int r = 0; r < 8; r++)
             {
                 int y = 7 - r, x = 0;
                 foreach (char ch in rows[r])
                 {
-                    if (char.IsDigit(ch)) { x += ch - '0'; continue; }
-                    var color = char.IsUpper(ch) ? PieceColor.White : PieceColor.Black;
-                    b.squares[x, y] = new Piece(TypeFromChar(ch), color);
-                    x++;
+                    if (ch >= '1' && ch <= '8') { x += ch - '0'; }
+                    else
+                    {
+                        var type = TypeFromChar(ch);
+                        if (type == PieceType.None || x >= 8)
+                            throw new ArgumentException("잘못된 FEN(" + (8 - r) + "행): " + fen);
+                        var color = char.IsUpper(ch) ? PieceColor.White : PieceColor.Black;
+                        b.squares[x, y] = new Piece(type, color);
+                        x++;
+                    }
+                    if (x > 8) throw new ArgumentException("잘못된 FEN(" + (8 - r) + "행이 8칸을 넘음): " + fen);
                 }
+                if (x != 8) throw new ArgumentException("잘못된 FEN(" + (8 - r) + "행이 8칸이 아님): " + fen);
             }
 
+            if (parts.Length > 1 && parts[1] != "w" && parts[1] != "b")
+                throw new ArgumentException("잘못된 FEN(차례는 w 또는 b): " + fen);
             b.SideToMove = (parts.Length > 1 && parts[1] == "b") ? PieceColor.Black : PieceColor.White;
+
             string castling = parts.Length > 2 ? parts[2] : "-";
+            if (castling != "-")
+                foreach (char ch in castling)
+                    if ("KQkq".IndexOf(ch) < 0) throw new ArgumentException("잘못된 FEN(캐슬링): " + fen);
             b.WhiteCastleKing = castling.Contains("K");
             b.WhiteCastleQueen = castling.Contains("Q");
             b.BlackCastleKing = castling.Contains("k");
             b.BlackCastleQueen = castling.Contains("q");
+
             if (parts.Length > 3 && parts[3] != "-")
             {
-                b.EnPassantX = parts[3][0] - 'a';
-                b.EnPassantY = parts[3][1] - '1';
+                string ep = parts[3];
+                if (ep.Length != 2 || ep[0] < 'a' || ep[0] > 'h' || (ep[1] != '3' && ep[1] != '6'))
+                    throw new ArgumentException("잘못된 FEN(앙파상 칸): " + fen);
+                b.EnPassantX = ep[0] - 'a';
+                b.EnPassantY = ep[1] - '1';
             }
-            if (parts.Length > 4) b.HalfmoveClock = int.Parse(parts[4]);
-            if (parts.Length > 5) b.FullmoveNumber = int.Parse(parts[5]);
+
+            int n;
+            if (parts.Length > 4)
+            {
+                if (!int.TryParse(parts[4], out n) || n < 0) throw new ArgumentException("잘못된 FEN(50수 카운터): " + fen);
+                b.HalfmoveClock = n;
+            }
+            if (parts.Length > 5)
+            {
+                if (!int.TryParse(parts[5], out n) || n < 1) throw new ArgumentException("잘못된 FEN(수 번호): " + fen);
+                b.FullmoveNumber = n;
+            }
             return b;
         }
 
