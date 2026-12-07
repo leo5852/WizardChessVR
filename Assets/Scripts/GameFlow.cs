@@ -31,6 +31,12 @@ namespace WizardChess
         [SerializeField] ChessAIBase ai;
         [SerializeField] float aiThinkDelay = 0.3f;
 
+        [Header("디버그 (컴포넌트 ⋮ 메뉴의 \"디버그/...\"에서 사용, Play 중에만)")]
+        [Tooltip("\"디버그/FEN으로 시작\"에 쓸 배치. 진영은 Player Color를 따른다")]
+        [SerializeField] string debugFen = "8/8/4k3/8/8/3K4/8/6N1 w - - 0 1";
+        [Tooltip("\"디버그/수 두기 (UCI)\"에 쓸 수. 예: e2e4, e7e8q")]
+        [SerializeField] string debugMoveUci = "e2e4";
+
         // ───────────────────────── 게임 상태 ─────────────────────────
 
         // 이 게임의 유일한 보드. GameFlow만 MakeMove를 호출한다.
@@ -375,6 +381,61 @@ namespace WizardChess
                 historyBoard = board;
             }
             history.Record(board);
+        }
+
+        // ───────────────────────── 디버그 메뉴 ─────────────────────────
+        // 타이틀·일시정지 UI가 생기기 전에 에디터에서 새 판·기권을 눌러 보기 위한 메뉴.
+        // 인스펙터에서 GameFlow 컴포넌트의 ⋮(또는 우클릭) 메뉴와, 상단 메뉴 WizardChess > 디버그(Editor/WizardChessDebugMenu.cs)에 나온다.
+
+        [ContextMenu("디버그/기권")]
+        public void DebugResign()
+        {
+            if (!DebugPlaying()) return;
+            Debug.Log("[WizardChess 디버그] 기권 → " + (Resign() ? "처리됨" : "무시됨(시작 전이거나 이미 끝남)"));
+        }
+
+        [ContextMenu("디버그/재대결 (백)")]
+        public void DebugRestartWhite()
+        {
+            if (DebugPlaying()) StartNewGame(PieceColor.White);
+        }
+
+        [ContextMenu("디버그/재대결 (흑)")]
+        public void DebugRestartBlack()
+        {
+            if (DebugPlaying()) StartNewGame(PieceColor.Black);
+        }
+
+        [ContextMenu("디버그/FEN으로 시작")]
+        public void DebugStartFromFen()
+        {
+            if (DebugPlaying()) StartNewGame(playerColor, debugFen);
+        }
+
+        [ContextMenu("디버그/수 두기 (UCI)")]
+        public void DebugSubmitMove()
+        {
+            if (!DebugPlaying()) return;
+            Move move;
+            bool ok = IsPlayerTurn && board.TryParseUci(debugMoveUci, out move) && TrySubmitPlayerMove(move);
+            Debug.Log("[WizardChess 디버그] 수 " + debugMoveUci + " → "
+                      + (ok ? "제출됨" : "거부됨 (내 차례가 아니거나 합법수가 아님)"));
+        }
+
+        [ContextMenu("디버그/상태 출력")]
+        public void DebugLogState()
+        {
+            if (!DebugPlaying()) return;
+            Debug.Log("[WizardChess 디버그] 진영=" + playerColor + " 차례=" + SideToMove + " busy=" + busy
+                      + " 종료=" + gameOver + " 결과=" + result + " 이유=" + endReason
+                      + " 반복=" + history.CountOf(board) + "\nFEN: " + board.ToFen());
+        }
+
+        bool DebugPlaying()
+        {
+            if (Application.isPlaying) return true;
+            Debug.LogWarning("[WizardChess 디버그] Play 중에만 쓸 수 있어요");
+            return false;
         }
 
         // ───────────────────────── 연출 실행 ─────────────────────────

@@ -499,6 +499,14 @@ namespace WizardChess
 
         void HandleGameOver(GameResult result)
         {
+            // 기권은 이동 연출 도중에도 일어나고, 그 수는 보드에 반영되지 않는다.
+            // 멈춘 자리에 떠 있는 기물이 남지 않도록 보드 상태대로 다시 그린다.
+            if (gameFlow.EndReason == GameEndReason.Resignation && built)
+            {
+                ClearHighlights();
+                RebuildPieces();
+            }
+
             string outcome;
             switch (result)
             {
@@ -537,6 +545,23 @@ namespace WizardChess
         {
             if (statusText != null) statusText.text = message;
             Debug.Log("[WizardChess] " + message);
+        }
+
+        // ───────────────────────── 디버그 ─────────────────────────
+
+        /// <summary>보드 아래 기물 오브젝트 수를 센다. 새 판에서 기물이 겹치거나 남지 않았는지 확인용.</summary>
+        [ContextMenu("디버그/기물 수 출력")]
+        public void DebugLogPieceCount()
+        {
+            int objects = 0, inArray = 0, onBoard = 0;
+            foreach (Transform child in transform)
+                if (child.GetComponent<BoardCell>() != null && !child.name.StartsWith("Square_")) objects++;
+            foreach (var po in pieceObjects) if (po != null) inArray++;
+            if (gameFlow != null)
+                for (int x = 0; x < 8; x++)
+                    for (int y = 0; y < 8; y++)
+                        if (!gameFlow.GetPiece(x, y).IsEmpty) onBoard++;
+            Debug.Log("[WizardChess 디버그] 기물 오브젝트 " + objects + "개, 배열 " + inArray + "개, 보드 " + onBoard + "개");
         }
 
         // ───────────────────────── 유틸 ─────────────────────────
