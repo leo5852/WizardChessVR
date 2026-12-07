@@ -24,6 +24,8 @@ namespace WizardChess.Command
     {
         [Tooltip("Meta → Voice SDK → Get Started로 만든 Wit 설정. 비워 두면 Resources/" + ConfigResourcePath + "를 읽는다")]
         [SerializeField] WitConfiguration witConfiguration;
+        [Tooltip("말하기 버튼을 뗀 뒤 더 듣는 시간(초). 바로 끊으면 말끝(\"확정\"의 \"정\")이 잘린다")]
+        [SerializeField] float releaseTailSeconds = 0.5f;
 
         /// <summary>인스펙터 칸이 비었을 때 읽는 Resources 경로 (git에 올리지 않는 폴더)</summary>
         public const string ConfigResourcePath = "Private/WitConfiguration";
@@ -33,6 +35,7 @@ namespace WizardChess.Command
         string notReadyMessage = "";   // 음성 인식을 켜지 못한 이유 (패널에 보여줌)
         InputAction talkAction;
         bool handledThisPress;   // 한 번 누를 때 받아쓰기를 한 번만 처리 (중복 확정 방지)
+        Coroutine pendingStop;   // 버튼을 뗀 뒤 조금 더 듣고 끊기
         readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
 
         /// <summary>음성 인식을 쓸 수 있는지 (Wit 설정이 있는지)</summary>
@@ -90,6 +93,7 @@ namespace WizardChess.Command
             events.OnPartialTranscription.AddListener(OnPartial);
             events.OnFullTranscription.AddListener(OnFull);
             events.OnError.AddListener(OnError);
+            events.OnRequestCompleted.AddListener(OnRequestCompleted);
         }
 
         void OnDisable()
@@ -104,6 +108,8 @@ namespace WizardChess.Command
             events.OnPartialTranscription.RemoveListener(OnPartial);
             events.OnFullTranscription.RemoveListener(OnFull);
             events.OnError.RemoveListener(OnError);
+            events.OnRequestCompleted.RemoveListener(OnRequestCompleted);
+            pendingStop = null;   // 꺼지면 코루틴도 멈춘다
             if (voice.Active) voice.DeactivateAndAbortRequest();
         }
 
@@ -116,11 +122,23 @@ namespace WizardChess.Command
 
         // ───────────────────────── 말하기 버튼 ─────────────────────────
 
-        void OnTalkPressed(InputAction.CallbackContext _)
+        void OnTalkPressed(InputAction.CallbackContext _) => StartTalking();
+        void OnTalkReleased(InputAction.CallbackContext _) => StopTalking();
+
+        /// <summary>듣기 시작 (말하기 버튼을 누른 것과 같다)</summary>
+        public void StartTalking()
         {
+            Debug.Log("[WizardChess] 음성: 듣기 시작");
             if (voice == null)
             {
                 command.SetEngineMessage(notReadyMessage);
+                return;
+            }
+            if (pendingStop != null)
+            {
+                // 떼고 꼬리를 듣는 사이 다시 눌렀으면 이어서 듣는다
+                StopCoroutine(pendingStop);
+                pendingStop = null;
                 return;
             }
             if (voice.Active) return;
@@ -130,9 +148,19 @@ namespace WizardChess.Command
                 command.SetEngineMessage("음성을 시작하지 못했어요 (콘솔 확인)");
         }
 
-        void OnTalkReleased(InputAction.CallbackContext _)
+        /// <summary>듣기 끝 (말하기 버튼을 뗀 것과 같다). 그때까지 들은 말을 보낸다</summary>
+        public void StopTalking()
         {
-            if (voice != null && voice.Active) voice.Deactivate();   // 그때까지 들은 말을 보낸다
+            Debug.Log("[WizardChess] 음성: 듣기 끝");
+            if (voice == null || !voice.Active || pendingStop != null) return;
+            pendingStop = StartCoroutine(StopAfterTail());
+        }
+
+        System.Collections.IEnumerator StopAfterTail()
+        {
+            yield return new WaitForSecondsRealtime(releaseTailSeconds);
+            pendingStop = null;
+            if (voice != null && voice.Active) voice.Deactivate();
         }
 
         // ───────────────────────── SDK 이벤트 (메인 스레드로 넘겨 처리) ─────────────────────────
@@ -143,11 +171,25 @@ namespace WizardChess.Command
 
         void OnFull(string text) => mainThread.Enqueue(() =>
         {
+            Debug.Log("[WizardChess] 음성 받아쓰기: \"" + text + "\"");
             if (handledThisPress) return;
             handledThisPress = true;
             if (string.IsNullOrWhiteSpace(text)) { command.SetEngineMessage("아무 말도 듣지 못했어요"); return; }
             command.HandleTranscript(text);
         });
+
+        // 받아쓰기 없이 요청이 끝났으면 (말이 없었거나 너무 짧음) 그렇다고 알린다
+        // 완료가 받아쓰기보다 먼저 올 수도 있어 잠깐 기다린 뒤 본다.
+        void OnRequestCompleted() => mainThread.Enqueue(() => StartCoroutine(ReportIfNothingHeard()));
+
+        System.Collections.IEnumerator ReportIfNothingHeard()
+        {
+            yield return new WaitForSecondsRealtime(0.3f);
+            command.SetListening(false);
+            if (handledThisPress) yield break;
+            handledThisPress = true;
+            command.SetEngineMessage("아무 말도 듣지 못했어요");
+        }
 
         void OnError(string error, string message) => mainThread.Enqueue(() =>
         {
