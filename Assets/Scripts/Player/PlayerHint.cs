@@ -3,41 +3,71 @@ using UnityEngine;
 
 namespace WizardChess.Player
 {
+    /// <summary>안내 문구 종류 (기획 #4 "대국 중 HUD" 안내 문구 표)</summary>
+    public enum HintStyle
+    {
+        /// <summary>기본: 차례 알림, 규칙 안내, 상대 수</summary>
+        Default,
+        /// <summary>회색: 안 되는 조작 ("갈 수 없는 칸")</summary>
+        Muted,
+        /// <summary>노란색: 할 일 안내 ("보드 맞추기", "탈 기물을 고르세요")</summary>
+        Task,
+        /// <summary>빨간색: 체크, 탑승 기물을 잃음</summary>
+        Alert,
+    }
+
     /// <summary>
-    /// 시야 아래쪽에 짧은 안내 문구를 띄운다 ("A 버튼: e4로 이동", "앞으로 찔러 처치하세요!" 등).
+    /// 안내 바(임시): 시선 아래쪽에 한 줄로 떴다가 사라지는 안내 문구.
     /// </summary>
     /// <remarks>
-    /// 카메라의 자식으로 만들어서 고개를 돌려도 따라온다. XR Origin이 축소되면 같이 축소되므로
-    /// 탑승 중에도 실제 공간 기준으로 같은 거리·크기로 보인다.
-    /// 화면에 고정된 HUD가 아니라 월드 공간 텍스트라 VR에서도 읽힌다.
+    /// <para><b>기획 #4·#10</b>: 머리에 붙은 화면은 쓰지 않는다. 안내 바는 정면 약 1.5m, 눈높이에서 약 15° 아래에 놓이고,
+    /// 고개를 크게(약 30° 넘게) 돌려 1초 이상 보거나 걸어서 멀어질 때만 약 0.5초에 걸쳐 앞으로 미끄러져 온다(느리게 따라오기).</para>
+    /// <para>HUD 담당(개발 2)의 안내 바가 생기면 그쪽으로 문구를 넘기도록 바꾼다. 지금은 개발 1 기능 테스트용.</para>
     /// </remarks>
     public class PlayerHint : MonoBehaviour
     {
         [Tooltip("한글이 들어 있는 TMP 폰트. 비워두면 씬의 다른 텍스트에서 Noto 폰트를 찾아 쓴다")]
         [SerializeField] TMP_FontAsset font;
-        [Tooltip("눈에서 문구까지 거리 (실제 공간 m)")]
-        [SerializeField] float distance = 0.7f;
-        [Tooltip("시선보다 얼마나 아래에 둘지 (실제 공간 m)")]
-        [SerializeField] float below = 0.18f;
-        [SerializeField] Color color = new Color(1f, 0.95f, 0.75f);
+        [Tooltip("눈에서 안내 바까지 거리 (m)")]
+        [SerializeField] float distance = 1.5f;
+        [Tooltip("눈높이에서 아래로 내리는 각도 (도)")]
+        [SerializeField] float downAngle = 15f;
+        [Tooltip("이 각도(도)보다 크게 고개를 돌린 채 followDelay초가 지나면 따라온다")]
+        [SerializeField] float followAngle = 30f;
+        [SerializeField] float followDelay = 1f;
+        [SerializeField] float followDuration = 0.5f;
+
+        [Header("색")]
+        [SerializeField] Color defaultColor = new Color(1f, 0.96f, 0.86f);
+        [SerializeField] Color mutedColor = new Color(0.75f, 0.75f, 0.75f);
+        [SerializeField] Color taskColor = new Color(1f, 0.84f, 0.25f);
+        [SerializeField] Color alertColor = new Color(1f, 0.45f, 0.4f);
 
         TextMeshPro text;
         float hideAt = -1f;
+        float offAxisSince = -1f;
+        bool sliding;
+        Vector3 slideFrom, slideTo;
+        Quaternion slideFromRot, slideToRot;
+        float slideT;
 
         /// <summary>문구를 띄운다. seconds가 0 이하면 Hide를 부를 때까지 계속 보인다.</summary>
-        public void Show(string message, float seconds = 2.5f)
+        public void Show(string message, float seconds = 2f, HintStyle style = HintStyle.Default)
         {
             if (!Build()) return;
+            bool wasHidden = !text.gameObject.activeSelf;
             text.text = message;
+            text.color = ColorFor(style);
             text.gameObject.SetActive(true);
             hideAt = seconds > 0f ? Time.time + seconds : -1f;
+            if (wasHidden) SnapToFront();   // 새로 뜰 때는 지금 보는 방향 앞에 놓는다
         }
 
         /// <summary>같은 문구가 이미 떠 있으면 다시 그리지 않는다 (매 프레임 부르는 용도).</summary>
-        public void ShowSteady(string message)
+        public void ShowSteady(string message, HintStyle style = HintStyle.Default)
         {
             if (text != null && text.gameObject.activeSelf && text.text == message && hideAt < 0f) return;
-            Show(message, 0f);
+            Show(message, 0f, style);
         }
 
         public void Hide()
@@ -46,38 +76,106 @@ namespace WizardChess.Player
             hideAt = -1f;
         }
 
+        public bool IsShowing(string message) => text != null && text.gameObject.activeSelf && text.text == message;
+
         void Update()
         {
             if (hideAt > 0f && Time.time >= hideAt) Hide();
+            if (text == null || !text.gameObject.activeSelf) return;
+            Follow();
         }
+
+        // ───────────────────────── 느리게 따라오기 ─────────────────────────
+
+        void Follow()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+
+            if (sliding)
+            {
+                slideT += Time.deltaTime / followDuration;
+                float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(slideT));
+                text.transform.SetPositionAndRotation(Vector3.Lerp(slideFrom, slideTo, e), Quaternion.Slerp(slideFromRot, slideToRot, e));
+                if (slideT >= 1f) sliding = false;
+                return;
+            }
+
+            ComputeFront(cam.transform, out Vector3 pos, out _);
+            Vector3 toHint = text.transform.position - cam.transform.position;
+            Vector3 flatLook = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+            float angle = Vector3.Angle(Vector3.ProjectOnPlane(toHint, Vector3.up), flatLook);
+            float distanceError = Mathf.Abs(Vector3.ProjectOnPlane(toHint, Vector3.up).magnitude - distance);
+
+            bool offAxis = angle > followAngle || distanceError > 0.5f;
+            if (!offAxis) { offAxisSince = -1f; return; }
+            if (offAxisSince < 0f) offAxisSince = Time.time;
+            if (Time.time - offAxisSince < followDelay) return;
+
+            offAxisSince = -1f;
+            ComputeFront(cam.transform, out slideTo, out slideToRot);
+            slideFrom = text.transform.position;
+            slideFromRot = text.transform.rotation;
+            slideT = 0f;
+            sliding = true;
+        }
+
+        void SnapToFront()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            ComputeFront(cam.transform, out Vector3 pos, out Quaternion rot);
+            text.transform.SetPositionAndRotation(pos, rot);
+            sliding = false;
+            offAxisSince = -1f;
+        }
+
+        void ComputeFront(Transform head, out Vector3 pos, out Quaternion rot)
+        {
+            Vector3 flat = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+            if (flat.sqrMagnitude < 1e-4f) flat = Vector3.ProjectOnPlane(head.up, Vector3.up);
+            flat.Normalize();
+            float drop = Mathf.Tan(downAngle * Mathf.Deg2Rad) * distance;
+            pos = head.position + flat * distance + Vector3.down * drop;
+            rot = Quaternion.LookRotation(pos - head.position, Vector3.up);
+        }
+
+        // ───────────────────────── 생성 ─────────────────────────
 
         bool Build()
         {
             if (text != null) return true;
-            var cam = Camera.main;
-            if (cam == null) return false;
 
-            var go = new GameObject("PlayerHintText");
-            go.transform.SetParent(cam.transform, false);
-            go.transform.localPosition = new Vector3(0f, -below, distance);
-            go.transform.localRotation = Quaternion.identity;
-
+            var go = new GameObject("GuideBar_Temp");
             text = go.AddComponent<TextMeshPro>();
             if (font == null) font = FindKoreanFont();
             if (font != null) text.font = font;
-            text.rectTransform.sizeDelta = new Vector2(0.6f, 0.12f);
+            // 본문 크기 약 1.4° (1.5m에서 약 3.7cm) 기준. 한 줄, 넘치면 자동으로 줄인다.
+            text.rectTransform.sizeDelta = new Vector2(1.4f, 0.06f);
             text.enableAutoSizing = true;
             text.fontSizeMin = 0.05f;
-            text.fontSizeMax = 0.6f;
+            text.fontSizeMax = 0.45f;
             text.alignment = TextAlignmentOptions.Center;
-            text.color = color;
+            text.textWrappingMode = TextWrappingModes.NoWrap;
             text.outlineWidth = 0.2f;
-            text.outlineColor = new Color32(0, 0, 0, 200);
+            text.outlineColor = new Color32(30, 20, 10, 230);
             go.SetActive(false);
             return true;
         }
 
-        static TMP_FontAsset FindKoreanFont()
+        Color ColorFor(HintStyle s)
+        {
+            switch (s)
+            {
+                case HintStyle.Muted: return mutedColor;
+                case HintStyle.Task: return taskColor;
+                case HintStyle.Alert: return alertColor;
+                default: return defaultColor;
+            }
+        }
+
+        /// <summary>씬의 TMP 텍스트 중 Noto 폰트(한글)를 찾는다.</summary>
+        public static TMP_FontAsset FindKoreanFont()
         {
             foreach (var t in FindObjectsByType<TMP_Text>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (t.font != null && t.font.name.Contains("Noto")) return t.font;

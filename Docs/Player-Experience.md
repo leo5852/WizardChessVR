@@ -1,57 +1,72 @@
-# 플레이어 체험 (개발 1, feature/player)
+# 플레이어 체험 (개발 1)
 
-기물 탑승, 1인칭 스케일 전환, 걷기 이동, 무기, 처치 동작, 햅틱.
-BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Scripts/Player/`와 개인 테스트 씬 안에서 동작한다.
+기물 탑승, 룸 스케일 보드, 본인 이동(걷기), 무기, 캡처 동작, 햅틱.
+기준 기획서: #2 규칙 확정서, #3 본인 이동 모드와 지휘 모드, #4 UI 화면·스타일 가이드, #5 탑승·시점 전환·무기·캡처 동작, #6 입력 매핑, #10 편안함·성능.
+진행 상황은 `Docs/Dev1-Progress.md`.
+
+BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Scripts/Player/`, `Assets/Scripts/DevTools/`와 개인 테스트 씬 안에서 동작한다.
 
 ## 테스트 씬
 메뉴 **WizardChess > 개발1: 탑승 테스트 씬 만들기**
-- `ChessScene`을 `Assets/Scenes/Test/Test_Boarding.unity`로 복사하고 `PlayerExperience` 오브젝트에 아래 컴포넌트를 붙여 연결한다.
-- 블링크용 머티리얼 `Assets/Resources/WizardChess/PlayerFade.mat`을 만든다.
-- 여러 번 눌러도 된다. 이미 있으면 빠진 것만 채운다.
+- `ChessScene`을 `Assets/Scenes/Test/Test_Boarding.unity`로 복사하고(이미 있으면 그대로) `PlayerExperience` 오브젝트에 아래 컴포넌트를 붙여 연결한다.
+- 블링크·바닥 표시용 머티리얼 `Assets/Resources/WizardChess/PlayerFade.mat`을 만든다.
+- 여러 번 눌러도 된다. 빠진 컴포넌트와 비어 있는 연결만 채운다. **스크립트가 바뀌면 한 번 다시 누를 것.**
 
-## 조작 (Quest 오른손 / 에디터 키보드)
-| 동작 | 버튼 |
-|---|---|
-| 탑승 | 레이저로 내 기물(폰 제외) 선택 → **A** (F5) |
-| 기물 교체 | 탑승 중 다른 내 기물을 레이저로 선택 → **A** |
-| 걷기 이동 | 실제로 걸어서 초록 칸 위에 서기 → 노란 표시 → **A** |
-| 먼 칸 이동 | 레이저로 초록 칸 선택 (BoardInputAdapter 그대로) |
-| 처치 | 캡처 수를 두면 안내대로 무기 휘두르기 (8초 지나면 자동 처치) |
-| 하차 | **B** (F6) |
+## Quest Link로 테스트할 때
+메뉴 **WizardChess > 헤드셋(Quest Link)으로 테스트**를 체크한다. 팀 설정은 Play마다 XR Interaction Simulator를 자동으로 만드는데,
+시뮬레이터가 실제 헤드셋을 덮어써서 고개를 돌려도 화면이 따라오지 않는다. 체크하면 Play 동안만 시뮬레이터를 만들지 않는다(설정 파일은 그대로, 선택은 내 컴퓨터에만 저장).
+키보드·마우스로 테스트할 때는 체크를 해제한다.
+
+## 한 판의 흐름 (지금 구현)
+1. 대국 시작(`GameFlow.OnGameStarted`) → 보드를 플레이 영역 가운데 바닥에 깐다. 칸 = 영역 짧은 변 ÷ 8 (에디터는 2m×2m로 보고 25cm).
+2. 내 진영 킹·퀸·룩·비숍·나이트 칸이 옅은 파란색 → 포인터를 올리면 진한 파란색 + "퀸 d1" → 트리거로 클릭 → 블링크로 탑승.
+3. 내 턴: 갈 수 있는 칸 회색 점, 잡을 수 있는 칸 회색 링, 서 있는 칸 검은 테두리, 내 기물 칸 파란색(걸어가 있으면 "내 자리").
+4. 원하는 칸에 서서 **A**: 갈 수 있으면 수 확정, 아니면 "갈 수 없는 칸" + 짧게 두 번 진동.
+5. 갈 수 있는 칸이 플레이 영역 밖이면 "보드 맞추기" → 방 가운데 노란 고리까지 걸어가면 깜빡이며 보드를 영역 안으로 다시 맞춤.
+6. 상대가 내 탑승 기물을 잡으면 강한 진동 → 0.5초 페이드 → "탑승한 기물을 잃었습니다" → 탈 기물 다시 고르기(킹뿐이면 자동). 고를 때까지 내 턴이 시작되지 않음.
+
+## 조작 (Quest / 에디터)
+| 동작 | Quest | 에디터 |
+|---|---|---|
+| 탈 기물 고르기 | 포인터 + 오른손 트리거 | 시뮬레이터 레이 |
+| 수 확정 (서 있는 칸) | 오른손 **A** | **F5** |
+| 탑승 교체 | 지휘 패널 길게 누르기 (개발 2 연결 예정) | 개발자 도구 창 "고르기/교체" |
+| 처치 | 무기 휘두르기 | (3단계에서 정리) |
+
+스틱 이동·회전·텔레포트·중력·몸 충돌체는 대국 중 모두 꺼진다(기획 #6·#10).
 
 ## 스크립트
 | 파일 | 역할 |
 |---|---|
-| `PlayerBoarding` | 탑승/하차/교체. XR Origin을 `칸 크기 / 1m`배로 축소(칸 0.1m → 0.1배, 실제 1m = 한 칸), 상대 진영 바라보기, 머리를 칸 중앙에, 이동 기능 끄기, near clip·레이저 굵기 보정, 내 기물 숨기기, 무기 쥐기. `IMovePresenter`로 내 기물 이동을 따라가고, 잡히면 하차 |
-| `BoardGeometry` | 칸 좌표 ↔ 월드 위치, 칸의 기물 오브젝트 찾기. BoardView가 만든 `Square_xx` 오브젝트를 읽어서 계산 |
-| `ScreenFader` | 블링크(화면 어둡게/밝게). 카메라에 자동으로 붙음 |
-| `WalkMoveInput` | 머리가 있는 칸이 합법 목적지면 표시하고 A로 `GameFlow.TrySubmitPlayerMove` |
-| `BoardingInput` | A 탑승·교체, B 하차. 선택은 `BoardInputAdapter.OnSelectionChanged` 사용 |
-| `SwingGestureDetector` | 오른손 속도를 XR Origin 기준(실제 m/s)으로 재서 찌르기/내려치기/베기/휘두르기 판정 |
-| `CaptureCinematic` | 캡처 연출(`IMovePresenter`). 내가 탄 기물의 캡처는 처치 동작 대기, 나머지(폰·AI·지휘)는 자동 공격 |
-| `PlayerHint` | 시야 아래 안내 문구 (월드 공간 TMP) |
-| `PlayerHaptics` | 컨트롤러 진동 |
-| `PieceWeaponSet` | 기물별 무기 프리팹 칸 (비우면 도형 무기) |
+| `PlayerBoarding` | 탑승 상태의 중심. 대국 시작 시 보드 배치 + 탑승 기물 선택, 블링크(어둡게 0.15 → 0.1 → 밝게 0.15초, 보드를 옮겨 새 칸을 발밑에, 방향 유지), 턴당 1회 교체 `TrySwap`, 잃었을 때 페이드 → 갈아타기 선택, 보드 맞추기, 이동 기능 끄기, 무기 쥐기. `IMovePresenter`로 내 기물 이동(캐슬링 룩 포함)을 따라감 |
+| `RoomBoardPlacer` | 플레이 영역 읽기(`PlayArea`), 보드 크기·방향·위치 맞추기, `MoveSquareUnder`(블링크), `Recenter`(보드 맞추기), 방 가운데 표시 |
+| `PlayArea` | Quest 경계(XRInputSubsystem 경계 점) → 월드 사각형. 못 읽으면 대체 크기 |
+| `FloorMarkers` | 바닥 칸 표시(파란 칸·옅은 파란·회색 점·링·검은 테두리·노란·빨간) + 칸 위 글자. 보드의 자식이라 블링크 때 같이 움직임 |
+| `MarkerMeshes` | 바닥 표시용 평면 메시와 반투명 머티리얼 |
+| `BoardingInput` | 탈 기물 고르기 입력: 후보 포인터 올림(진한 파란색, 이름, 약한 진동), 클릭 → `TryBoard` |
+| `WalkMoveInput` | 본인 이동: 점·링·테두리·내 자리 표시, A 확인 판정·피드백, 보드 밖 안내 |
+| `NearPieceFader` | 가까운 기물 숨기기(기획은 "흐리게", 반투명 머티리얼 전까지 숨김) |
+| `PlayerHint` | 임시 안내 바: 정면 1.5m, 15° 아래, 느리게 따라오기(30° 넘게 1초 → 0.5초에 미끄러짐). HUD 담당 안내 바로 교체 예정 |
+| `ScreenFader` | 블링크용 화면 가림 |
+| `PlayerHaptics` | 진동 약·중·강 세 단계, `Error()` = 짧게 두 번 |
+| `SwingGestureDetector`, `CaptureCinematic`, `PieceWeaponSet` | 무기·캡처 (3단계에서 기획 #5대로 다시 만듦) |
+| `BoardGeometry` | 칸 좌표 ↔ 월드·로컬 위치, 칸의 기물 오브젝트 찾기 |
 
-## 기물별 처치 동작
-나이트 창 = 앞으로 찌르기 · 룩 망치 = 내려치기 · 퀸/킹 검 = 옆으로 베기 · 비숍 지팡이 = 아무 방향. 기준 속도 1.6 m/s (`SwingGestureDetector.speedThreshold`).
+## 다른 팀원이 쓸 함수 (`PlayerBoarding`)
+- `IsBoardedSquare(x, y)`: 지휘 패널에서 내 탑승 기물을 지정했을 때 "직접 이동하세요" 판정용
+- `WhyCannotSwap(x, y)` / `TrySwap(x, y)`: 패널 길게 누르기. 이유 문자열은 그대로 안내 바에 띄우면 됨("이번 턴에는 이미 갈아탔습니다" 등)
+- `SwapUsedThisTurn`, 이벤트 `SwapAvailabilityChanged(bool)`: 손목 표시의 교체 아이콘 회색 처리
+- 이벤트 `Boarded(x, y)`, `BoardedPieceLost`, `SelectionStarted(reason)`, `SelectionEnded`: 손목 표시 탑승 아이콘, 지휘 패널 닫기 등
+- 탈 기물 고르는 동안 `BoardInputAdapter`는 잠시 꺼진다(끝나면 다시 켬)
 
-## 무기 모델을 넣을 때
-`PlayerBoarding > Weapons`에 프리팹을 넣는다. 실제 크기(m)로 만들고, 손잡이를 원점에, 날 끝을 +Z로. 콜라이더·Rigidbody·Grab Interactable은 자동으로 제거된다.
+## 기물 크기
+보드 오브젝트를 균일하게 키워서 칸을 맞추므로 기물도 같은 비율로 커진다. 크기는 BoardView의 **King Height In Squares**(칸 대비 킹 높이, 기본 1.6 → 칸 25cm면 킹 40cm)로 조절한다. 기획 #5 "기물이 나와 비슷하거나 더 커 보인다"의 실제 수치는 기획자 확인 필요.
 
 ## 개발자 도구 (체스판 편집)
-메뉴 **WizardChess > 개발자 도구 (체스판 편집)**. 씬에 `DevBoardTools`가 있어야 한다(테스트 씬 메뉴가 붙여 줌, 없으면 창의 버튼으로 추가).
+메뉴 **WizardChess > 개발자 도구 (체스판 편집)**. 씬에 `DevBoardTools`가 있어야 한다(테스트 씬 메뉴가 붙여 줌).
 - **Play 전**: 프리셋을 고르거나 판을 직접 그려서 "이 배치로 게임 시작" → 씬에 저장(Ctrl+S).
-- **Play 중**: "지금 판에 적용"으로 판 통째로 교체, "현재 게임 판 가져오기", 합법수 버튼으로 내 수 바로 두기, 칸 입력으로 탑승/하차.
+- **Play 중**: "지금 판에 적용"(= `GameFlow.StartNewGame`, 진영 유지), "현재 게임 판 가져오기", 합법수 버튼으로 내 수 바로 두기.
+- **탑승**: 칸 입력 후 "고르기/교체"(고르는 중이면 그 칸 선택, 아니면 탑승 교체 규칙대로), "강제 탑승"(규칙 무시).
 - **AI 수 직접 고르기**: 켜면 AI 차례에 멈추고 창에 AI의 합법수가 버튼으로 나온다. "AI에게 맡기기"로 원래 AI에 넘김.
 - 단축키(Play 중): **F9** 시작 배치로 리셋, **F10** AI 수동 모드 켜기/끄기.
-- 프리셋: 표준 시작, 처치 연습(기물 5종 모두 바로 캡처 가능), 내 기물이 잡힘, 걷기 이동(킹), 체크메이트 한 수 전, 승진 직전, 캐슬링, 앙파상.
-- GameFlow·BoardView에 판을 바꾸는 공개 함수가 없어 리플렉션으로 내부 값을 바꾼다. 개발 전용이며 릴리스 빌드에서는 꺼진다. GameFlow에 공식 함수가 생기면 `DevBoardTools.Restart`만 교체하면 된다.
-
-## BoardView 관련 메모 (개발 2와 공유)
-- 연출은 동시에 시작되고 BoardView는 이동 0.4초 뒤 잡힌 기물을 지운다. `CaptureCinematic`은 시작할 때 잡힌 기물을 끄고 똑같은 대역을 세워 연출하므로 BoardView 수정이 필요 없다.
-- BoardView에 `SquareSize`, `GetSquareWorldPosition`, `TryWorldToSquare`, `GetPieceObject`가 공개되면 `BoardGeometry` 안쪽만 그 함수로 바꾸면 된다.
-
-## 알려진 제한
-- 일반 방에서 실제로 걸을 수 있는 건 1~2칸. 방 중앙에서 1m 넘게 벗어나면 레이저 이동을 안내한다.
-- 탑승하지 않은 상태의 A 버튼은 스타터 리그의 점프와 겹칠 수 있다(탑승 중에는 이동 기능을 꺼서 겹치지 않음).
+- AI 수동 모드만 GameFlow의 `ai` 칸을 리플렉션으로 바꿔 끼운다. 개발 전용이며 릴리스 빌드에서는 꺼진다.

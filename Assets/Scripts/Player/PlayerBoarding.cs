@@ -4,24 +4,31 @@ using System.Collections.Generic;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using WizardChess.Core;
 
 namespace WizardChess.Player
 {
     /// <summary>
-    /// 기물 탑승: 플레이어를 체스 기물 크기로 줄여서 그 기물이 서 있는 칸에 세운다.
+    /// 기물 탑승. 플레이어는 대국 내내 폰이 아닌 아군 기물 하나에 타고 있다(기획 #2 "탑승 규칙").
     /// </summary>
     /// <remarks>
-    /// <para><b>방식</b>: 보드를 키우는 대신 XR Origin을 축소한다. 칸이 0.1m이면 XR Origin을 0.1배로 줄이고,
-    /// 그러면 실제로 1m 걸을 때 보드 위에서 정확히 한 칸을 간다. BoardView는 전혀 건드리지 않는다.</para>
-    /// <para><b>탑승 순서</b>: 블링크로 어둡게 → 이동 기능 끄기 → 축소 → 상대 진영 바라보기 → 머리를 칸 중앙에 → 내 기물 숨기기 → 무기 쥐기 → 밝게</para>
-    /// <para><b>내 기물이 움직이면</b>: IMovePresenter로 등록해 두고, 내 기물이 다른 칸으로 가면 머리를 새 칸에 맞춘다.
-    /// 걸어서 도착했으면 거의 그대로 두고, 레이저로 멀리 갔으면 블링크로 옮긴다.</para>
-    /// <para><b>내 기물이 잡히면</b>: 자동으로 하차하고 BoardedPieceLost를 쏜다. 다른 기물을 골라 다시 탑승하면 된다(기물 교체).</para>
+    /// <para><b>룸 스케일</b>: 플레이어는 실제 키 그대로, 보드는 플레이 영역에 맞춰 바닥에 깔린다(RoomBoardPlacer).
+    /// 블링크로 자리를 옮길 때는 보드를 옮겨 새 칸이 발밑에 오게 하고, 바라보는 방향은 그대로 둔다(기획 #3·#5).</para>
+    /// <para><b>탑승이 바뀌는 경우</b>(기획 #5):
+    /// ① 탑승 기물 선택(대국 시작) ② 탑승 교체(내 턴, 지휘 패널 길게 누르기, 턴당 1회 → <see cref="TrySwap"/>)
+    /// ③ 다른 기물로 잡기(자동, 개발 1 3단계에서 연결) ④ 갈아타기 선택(내 탑승 기물이 잡혔을 때).
+    /// ①④는 실제 보드에서 포인터로 고른다(BoardingInput). 고르는 동안에는 BoardInputAdapter를 잠시 끈다.</para>
+    /// <para><b>보드 맞추기</b>: 내 턴 시작에 갈 수 있는 칸 중 플레이 영역 밖 칸이 있으면 방 가운데 표시로 걸어가게 하고,
+    /// 도착하면 블링크로 보드를 영역 안으로 다시 맞춘다(기획 #3).</para>
+    /// <para>대국 중 스틱 이동·회전·텔레포트·중력·몸 충돌체는 모두 끈다(기획 #6·#10).</para>
     /// </remarks>
     public class PlayerBoarding : MonoBehaviour, IMovePresenter
     {
+        /// <summary>탑승할 기물을 고르는 이유</summary>
+        public enum SelectReason { Initial, Lost }
+
         // ───────────────────────── 설정 ─────────────────────────
 
         [Header("연결 (비워두면 씬에서 자동으로 찾음)")]
@@ -29,84 +36,79 @@ namespace WizardChess.Player
         [SerializeField] BoardView boardView;
         [SerializeField] BoardInputAdapter inputAdapter;
         [SerializeField] XROrigin xrOrigin;
+        [SerializeField] RoomBoardPlacer placer;
+        [SerializeField] FloorMarkers markers;
         [Tooltip("무기를 쥘 손. 비워두면 XR Origin 아래 'Right Controller'")]
         [SerializeField] Transform weaponHand;
         [SerializeField] PlayerHint hint;
 
-        [Header("1인칭 스케일")]
-        [Tooltip("실제로 몇 m 걸으면 한 칸을 가는지. 1이면 실제 1m = 한 칸")]
-        [SerializeField] float realMetersPerSquare = 1f;
-        [Tooltip("블링크(어두워졌다 밝아지는) 시간, 초")]
-        [SerializeField] float fadeDuration = 0.2f;
-        [Tooltip("탑승 중 카메라 near clip (실제 공간 기준 m). 몸이 작아져도 무기가 눈앞에서 잘리지 않게 한다")]
-        [SerializeField] float boardedNearClip = 0.01f;
-        [Tooltip("내 기물이 움직인 뒤 머리가 새 칸 중앙에서 이만큼(칸 한 변=1) 넘게 떨어져 있으면 블링크로 중앙에 맞춘다")]
-        [SerializeField] float recenterThreshold = 0.35f;
+        [Header("블링크 (기획 #5: 0.15 + 0.1 + 0.15초)")]
+        [SerializeField] float fadeOutTime = 0.15f;
+        [SerializeField] float darkHoldTime = 0.1f;
+        [SerializeField] float fadeInTime = 0.15f;
+        [Tooltip("탑승 기물을 잃을 때 서서히 어두워지는 시간 (기획 #8: 0.5초)")]
+        [SerializeField] float lostFadeTime = 0.5f;
+
+        [Header("보드 맞추기")]
+        [Tooltip("방 가운데 표시에서 이 거리(m) 안에 들어오면 보드를 맞춘다")]
+        [SerializeField] float refitRadius = 0.3f;
 
         [Header("무기")]
         [SerializeField] PieceWeaponSet weapons = new PieceWeaponSet();
         [Tooltip("임시 도형 무기에 쓸 머티리얼. 비워두면 Resources/WizardChess/BoardPrimitive")]
         [SerializeField] Material defaultWeaponMaterial;
 
-        [Header("기타")]
-        [SerializeField] bool unboardOnGameOver = true;
-
         // ───────────────────────── 상태 ─────────────────────────
 
-        /// <summary>기물에 타고 있는지</summary>
+        /// <summary>기물에 타고 있는지 (탑승 기물을 잃고 다시 고르기 전에는 false)</summary>
         public bool IsBoarded { get; private set; }
-        /// <summary>탄 기물이 있는 칸 x (0=a)</summary>
         public int BoardedX { get; private set; } = -1;
-        /// <summary>탄 기물이 있는 칸 y (0=1)</summary>
         public int BoardedY { get; private set; } = -1;
-        /// <summary>탄 기물 종류</summary>
         public PieceType BoardedType { get; private set; }
-        /// <summary>블링크로 시점을 옮기는 중인지. 이때는 입력을 받지 않는다.</summary>
+        /// <summary>실제 보드에서 탈 기물을 고르는 중인지</summary>
+        public bool IsSelecting { get; private set; }
+        public SelectReason CurrentSelectReason { get; private set; }
+        /// <summary>블링크 등으로 시점을 옮기는 중인지. 이때는 입력을 받지 않는다.</summary>
         public bool IsTransitioning { get; private set; }
+        /// <summary>이번 내 턴에 탑승 교체를 이미 썼는지 (턴당 1회)</summary>
+        public bool SwapUsedThisTurn { get; private set; }
+        /// <summary>보드 맞추기를 안내하는 중인지</summary>
+        public bool RefitPending { get; private set; }
+        /// <summary>지금 고를 수 있는 탑승 후보 칸</summary>
+        public IReadOnlyList<Vector2Int> Candidates => candidates;
 
-        /// <summary>OnMoveDecided 시점(연출 전)에 타고 있던 칸. 연출 코드가 "내 기물이 둔 수인가"를 판단할 때 쓴다.</summary>
+        /// <summary>OnMoveDecided 시점(연출 전)에 타고 있던 칸. 연출끼리 동시에 돌아서 이 값으로 판단한다.</summary>
         public bool WasBoardedBeforeMove { get; private set; }
         public int PreMoveBoardedX { get; private set; } = -1;
         public int PreMoveBoardedY { get; private set; } = -1;
 
         public GameFlow Flow => gameFlow;
+        public BoardView View => boardView;
         public XROrigin Origin => xrOrigin;
+        public RoomBoardPlacer Placer => placer;
+        public FloorMarkers Markers => markers;
         public Transform OriginRoot => xrOrigin == null ? null : (xrOrigin.Origin != null ? xrOrigin.Origin.transform : xrOrigin.transform);
         public Transform Head => xrOrigin != null && xrOrigin.Camera != null ? xrOrigin.Camera.transform : null;
         public Transform WeaponHand => weaponHand;
         public PlayerHint Hint => hint;
         public GameObject CurrentWeapon { get; private set; }
+        public BoardGeometry Geometry => placer != null ? placer.Geometry : new BoardGeometry(boardView);
 
-        /// <summary>보드 좌표 계산기. BoardView가 칸을 만들기 전에는 IsValid가 false.</summary>
-        public BoardGeometry Geometry
-        {
-            get
-            {
-                if (geometry == null || !geometry.IsValid) geometry = new BoardGeometry(boardView);
-                return geometry;
-            }
-        }
-
-        /// <summary>탑승 완료. 인자는 칸 x, y.</summary>
+        /// <summary>탑승 완료 (처음 탑승, 교체, 갈아타기 모두). 인자는 칸 x, y.</summary>
         public event Action<int, int> Boarded;
-        /// <summary>하차 완료</summary>
-        public event Action Unboarded;
-        /// <summary>탄 기물이 잡혀서 강제로 내렸음</summary>
+        /// <summary>내 탑승 기물이 잡혔다</summary>
         public event Action BoardedPieceLost;
+        /// <summary>실제 보드에서 탈 기물 고르기 시작/끝</summary>
+        public event Action<SelectReason> SelectionStarted;
+        public event Action SelectionEnded;
+        /// <summary>탑승 교체 가능 여부가 바뀜 (손목 표시의 교체 아이콘용)</summary>
+        public event Action<bool> SwapAvailabilityChanged;
 
-        BoardGeometry geometry;
         ScreenFader fader;
         GameObject hiddenPiece;
-
-        // 탑승 전 리그 상태 (하차할 때 그대로 되돌린다)
-        Vector3 savedPosition;
-        Quaternion savedRotation;
-        Vector3 savedScale;
-        float savedNearClip;
-        readonly List<Behaviour> disabledBehaviours = new List<Behaviour>();
-        readonly List<(LineRenderer line, float width)> scaledLines = new List<(LineRenderer, float)>();
-        CharacterController characterController;
-        bool characterControllerWasEnabled;
+        readonly List<Vector2Int> candidates = new List<Vector2Int>();
+        bool adapterDisabledByUs;
+        bool locomotionFrozen;
 
         // ───────────────────────── 초기화 ─────────────────────────
 
@@ -120,22 +122,24 @@ namespace WizardChess.Player
             ResolveReferences();
             if (gameFlow == null) return;
             gameFlow.AddPresenter(this);
+            gameFlow.OnGameStarted += HandleGameStarted;
             gameFlow.OnTurnStart += HandleTurnStart;
             gameFlow.OnMoveDecided += HandleMoveDecided;
-            gameFlow.OnGameOver += HandleGameOver;
         }
 
         void OnDisable()
         {
-            if (gameFlow != null)
-            {
-                gameFlow.RemovePresenter(this);
-                gameFlow.OnTurnStart -= HandleTurnStart;
-                gameFlow.OnMoveDecided -= HandleMoveDecided;
-                gameFlow.OnGameOver -= HandleGameOver;
-            }
-            // 탑승한 채로 꺼지면 플레이어가 작은 몸으로 남지 않게 바로 되돌린다
-            if (IsBoarded) RestoreRig();
+            if (gameFlow == null) return;
+            gameFlow.RemovePresenter(this);
+            gameFlow.OnGameStarted -= HandleGameStarted;
+            gameFlow.OnTurnStart -= HandleTurnStart;
+            gameFlow.OnMoveDecided -= HandleMoveDecided;
+            RestoreAdapter();
+        }
+
+        void Start()
+        {
+            FreezeLocomotion();
         }
 
         void ResolveReferences()
@@ -144,6 +148,10 @@ namespace WizardChess.Player
             if (boardView == null) boardView = FindAnyObjectByType<BoardView>();
             if (inputAdapter == null) inputAdapter = FindAnyObjectByType<BoardInputAdapter>();
             if (xrOrigin == null) xrOrigin = FindAnyObjectByType<XROrigin>();
+            if (placer == null) placer = GetComponent<RoomBoardPlacer>();
+            if (placer == null) placer = gameObject.AddComponent<RoomBoardPlacer>();
+            if (markers == null) markers = GetComponent<FloorMarkers>();
+            if (markers == null) markers = gameObject.AddComponent<FloorMarkers>();
             if (hint == null) hint = GetComponent<PlayerHint>();
             if (weaponHand == null && xrOrigin != null) weaponHand = BoardGeometry.FindDeepChild(xrOrigin.transform, "Right Controller");
             if (fader == null && Head != null)
@@ -153,74 +161,203 @@ namespace WizardChess.Player
             }
         }
 
-        // ───────────────────────── 공개 API ─────────────────────────
-
-        /// <summary>(x, y) 기물에 탈 수 없는 이유. 탈 수 있으면 null.</summary>
-        public string WhyCannotBoard(int x, int y)
+        /// <summary>
+        /// 스틱 이동·회전·텔레포트·중력·점프와 몸 충돌체를 끈다. 보드는 방에 고정되어 실제 걸음과 1:1로 맞물리므로
+        /// 스틱으로 움직이면 방과 보드가 어긋난다(기획 #6). 대국 씬에서는 계속 꺼 둔다.
+        /// </summary>
+        void FreezeLocomotion()
         {
-            if (gameFlow == null || xrOrigin == null) return "GameFlow나 XR Origin을 찾지 못했어요";
-            if (fader == null) ResolveReferences();
-            if (fader == null) return "XR Origin의 카메라를 찾지 못했어요";
-            if (IsTransitioning) return "시점 이동 중이에요";
-            if (gameFlow.IsGameOver) return "게임이 끝났어요";
-            if (gameFlow.IsBusy) return "상대 차례가 끝난 뒤에 탈 수 있어요";
-            if (!Geometry.IsValid) return "보드가 아직 준비되지 않았어요";
-            if (x < 0 || x > 7 || y < 0 || y > 7) return "보드 밖이에요";
-            Piece p = gameFlow.GetPiece(x, y);
-            if (p.IsEmpty || p.Color != gameFlow.PlayerColor) return "내 기물만 탈 수 있어요";
-            if (p.Type == PieceType.Pawn) return "폰은 탈 수 없어요";
-            if (IsBoarded && BoardedX == x && BoardedY == y) return "이미 타고 있어요";
-            return null;
+            if (locomotionFrozen) return;
+            locomotionFrozen = true;
+            foreach (var p in FindObjectsByType<LocomotionProvider>(FindObjectsInactive.Include, FindObjectsSortMode.None)) p.enabled = false;
+            foreach (var b in FindObjectsByType<XRBodyTransformer>(FindObjectsInactive.Include, FindObjectsSortMode.None)) b.enabled = false;
+            foreach (var cc in FindObjectsByType<CharacterController>(FindObjectsInactive.Include, FindObjectsSortMode.None)) cc.enabled = false;
+            // 텔레포트 레이도 숨긴다 (스타터 리그의 "Teleport Interactor")
+            foreach (var ray in FindObjectsByType<XRRayInteractor>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (ray.name.Contains("Teleport")) ray.gameObject.SetActive(false);
         }
 
-        /// <summary>(x, y)의 내 기물에 탄다. 이미 다른 기물에 타고 있으면 갈아탄다.</summary>
+        // ───────────────────────── 공개 API ─────────────────────────
+
+        /// <summary>(x, y)가 내가 탄 기물의 칸인지. 지휘 쪽에서 "직접 이동하세요" 안내를 띄울 때 쓴다.</summary>
+        public bool IsBoardedSquare(int x, int y) => IsBoarded && BoardedX == x && BoardedY == y;
+
+        /// <summary>
+        /// 실제 보드에서 고른 후보에 탄다 (탑승 기물 선택, 갈아타기 선택). 고르는 중이 아니거나 후보가 아니면 false.
+        /// </summary>
         public bool TryBoard(int x, int y)
         {
-            string reason = WhyCannotBoard(x, y);
-            if (reason != null)
+            if (!IsSelecting || IsTransitioning) return false;
+            if (!candidates.Contains(new Vector2Int(x, y)))
             {
-                if (hint != null) hint.Show(reason, 2f);
+                Piece p = gameFlow.GetPiece(x, y);
+                if (!p.IsEmpty && p.Color == gameFlow.PlayerColor && p.Type == PieceType.Pawn)
+                {
+                    ShowHint("폰에는 탈 수 없습니다", 1f, HintStyle.Muted);
+                    PlayerHaptics.Error();
+                }
                 return false;
             }
-            StartCoroutine(BoardRoutine(x, y));
+            EndSelection();
+            StartCoroutine(BoardRoutine(x, y, false));
             return true;
         }
 
-        /// <summary>
-        /// 블링크 없이 즉시 내려서 처음 상태로 돌린다. 개발자 도구가 판을 통째로 바꿀 때 쓴다.
-        /// </summary>
-        public void ResetImmediate()
+        /// <summary>탑승 교체를 할 수 없는 이유. 할 수 있으면 null. (지휘 패널의 길게 누르기 판정용)</summary>
+        public string WhyCannotSwap(int x, int y)
         {
+            if (!IsBoarded || IsSelecting) return "아직 탑승하지 않았습니다";
+            if (IsTransitioning) return "시점 이동 중입니다";
+            if (!gameFlow.IsPlayerTurn) return "내 차례에만 갈아탈 수 있습니다";
+            if (SwapUsedThisTurn) return "이번 턴에는 이미 갈아탔습니다";
+            if (IsBoardedSquare(x, y)) return "지금 탄 기물입니다";
+            Piece p = gameFlow.GetPiece(x, y);
+            if (p.IsEmpty || p.Color != gameFlow.PlayerColor) return "내 기물이 아닙니다";
+            if (p.Type == PieceType.Pawn) return "폰에는 탈 수 없습니다";
+            return null;
+        }
+
+        /// <summary>탑승 교체: 내 턴에 수를 두기 전, 턴당 한 번 (지휘 패널에서 길게 누르기로 부른다).</summary>
+        public bool TrySwap(int x, int y)
+        {
+            string why = WhyCannotSwap(x, y);
+            if (why != null)
+            {
+                ShowHint(why, 1.5f, HintStyle.Muted);
+                return false;
+            }
+            SwapUsedThisTurn = true;
+            SwapAvailabilityChanged?.Invoke(false);
+            if (inputAdapter != null) inputAdapter.ClearSelection();
+            StartCoroutine(BoardRoutine(x, y, false));
+            return true;
+        }
+
+        /// <summary>개발자 도구용: 규칙과 상관없이 (x, y)의 내 기물(폰 제외)에 바로 탄다.</summary>
+        public bool DebugForceBoard(int x, int y)
+        {
+            if (IsTransitioning) return false;
+            Piece p = gameFlow.GetPiece(x, y);
+            if (p.IsEmpty || p.Color != gameFlow.PlayerColor || p.Type == PieceType.Pawn) return false;
+            if (IsSelecting) EndSelection();
+            StartCoroutine(BoardRoutine(x, y, false));
+            return true;
+        }
+
+        // ───────────────────────── 대국 시작 ─────────────────────────
+
+        void HandleGameStarted()
+        {
+            // 새 판(재대결·이어하기·개발자 도구 포함): 이전 판의 탑승 상태를 버리고 처음부터
             StopAllCoroutines();
-            if (IsBoarded) RestoreRig();
+            ResetState();
+            StartCoroutine(BeginGameRoutine());
+        }
+
+        IEnumerator BeginGameRoutine()
+        {
+            // BoardView가 같은 이벤트에서 기물을 다시 만들므로 한 프레임 기다린다
+            yield return null;
+            if (placer != null) placer.PlaceInRoom(gameFlow.PlayerColor, Head);
+            BeginSelection(SelectReason.Initial, null);
+        }
+
+        void ResetState()
+        {
+            BoardGeometry.SetVisible(hiddenPiece, true);
+            hiddenPiece = null;
+            DestroyWeapon();
+            IsBoarded = false;
+            IsSelecting = false;
             IsTransitioning = false;
+            RefitPending = false;
+            SwapUsedThisTurn = false;
+            BoardedX = BoardedY = -1;
             WasBoardedBeforeMove = false;
             PreMoveBoardedX = PreMoveBoardedY = -1;
+            candidates.Clear();
+            if (markers != null) markers.ClearAll();
+            if (placer != null) placer.ShowCenterMarker(false);
             if (fader != null) fader.ClearImmediate();
             if (hint != null) hint.Hide();
+            RestoreAdapter();
         }
 
-        /// <summary>내려서 원래 자리(지휘 위치)로 돌아간다.</summary>
-        public void Unboard()
+        // ───────────────────────── 탑승 기물 고르기 ─────────────────────────
+
+        /// <summary>실제 보드에서 탈 기물 고르기를 시작한다. 후보가 킹뿐이면 고르지 않고 킹에 탄다(기획 #2).</summary>
+        /// <param name="excluded">후보에서 뺄 칸 (방금 잡힌 내 탑승 기물 칸. 보드에는 아직 남아 있다)</param>
+        void BeginSelection(SelectReason reason, Vector2Int? excluded)
         {
-            if (!IsBoarded || IsTransitioning) return;
-            StartCoroutine(UnboardRoutine());
+            candidates.Clear();
+            for (int x = 0; x < 8; x++)
+                for (int y = 0; y < 8; y++)
+                {
+                    Piece p = gameFlow.GetPiece(x, y);
+                    if (p.IsEmpty || p.Color != gameFlow.PlayerColor || p.Type == PieceType.Pawn) continue;
+                    if (excluded.HasValue && excluded.Value == new Vector2Int(x, y)) continue;
+                    candidates.Add(new Vector2Int(x, y));
+                }
+            if (candidates.Count == 0) return;   // 킹은 잡히지 않으므로 대국 중에는 일어나지 않는다
+
+            CurrentSelectReason = reason;
+
+            if (candidates.Count == 1)
+            {
+                // 남은 게 킹뿐: 고르는 화면 없이 바로 탄다
+                ShowHint("킹에 탑승합니다", 1.5f, HintStyle.Default);
+                Vector2Int k = candidates[0];
+                candidates.Clear();
+                StartCoroutine(BoardRoutine(k.x, k.y, false));
+                return;
+            }
+
+            IsSelecting = true;
+            // 고르는 동안 지휘용 클릭 처리(기물 선택·이동)가 끼어들지 않게 잠시 끈다
+            if (inputAdapter != null && inputAdapter.enabled)
+            {
+                inputAdapter.ClearSelection();
+                inputAdapter.enabled = false;
+                adapterDisabledByUs = true;
+            }
+            if (markers != null) markers.Set("candidates", candidates, MarkKind.Candidate);
+            ShowHint(reason == SelectReason.Initial ? "탑승할 기물을 고르세요" : "탈 기물을 고르세요", 0f, HintStyle.Task);
+            SelectionStarted?.Invoke(reason);
         }
 
-        // ───────────────────────── 탑승 / 하차 ─────────────────────────
+        void EndSelection()
+        {
+            IsSelecting = false;
+            if (markers != null)
+            {
+                markers.Clear("candidates");
+                markers.Clear("hover");
+                markers.ClearLabel("hover");
+            }
+            if (hint != null) hint.Hide();
+            RestoreAdapter();
+            SelectionEnded?.Invoke();
+        }
 
-        IEnumerator BoardRoutine(int x, int y)
+        void RestoreAdapter()
+        {
+            if (adapterDisabledByUs && inputAdapter != null) inputAdapter.enabled = true;
+            adapterDisabledByUs = false;
+        }
+
+        // ───────────────────────── 블링크 ─────────────────────────
+
+        /// <summary>
+        /// 블링크로 (x, y) 기물에 탄다: 어두워짐 → 새 칸이 발밑에 오도록 보드 이동, 무기 교체 → 밝아짐 → 진동(기획 #5).
+        /// </summary>
+        IEnumerator BoardRoutine(int x, int y, bool keepTransitioningFlag)
         {
             IsTransitioning = true;
-            yield return fader.FadeOut(fadeDuration);
+            yield return fader.FadeOut(fadeOutTime);
 
-            if (!IsBoarded)
+            if (IsBoarded)
             {
-                SaveAndFreezeRig();
-            }
-            else
-            {
-                // 기물 교체: 이전 기물을 다시 보이게 하고 무기를 내려놓는다
+                // 전에 타던 기물은 자기 칸에 다시 나타나 보통 기물이 된다
                 BoardGeometry.SetVisible(hiddenPiece, true);
                 DestroyWeapon();
             }
@@ -230,125 +367,174 @@ namespace WizardChess.Player
             BoardedY = y;
             BoardedType = gameFlow.GetPiece(x, y).Type;
 
-            ApplyBoardedScale();
-            FaceOpponent();
-            PlaceHeadOnSquare(x, y);
-
+            if (placer != null && Head != null) placer.MoveSquareUnder(Head.position, x, y);
             hiddenPiece = Geometry.FindPieceObject(x, y);
-            BoardGeometry.SetVisible(hiddenPiece, false);   // 내 몸 안에 기물 모델이 겹쳐 보이지 않게
+            BoardGeometry.SetVisible(hiddenPiece, false);   // 탑승 중 내 기물 모델은 보이지 않는다
             SpawnWeapon(BoardedType);
+            RefreshBoardedMark();
 
-            yield return fader.FadeIn(fadeDuration);
-            IsTransitioning = false;
+            yield return new WaitForSeconds(darkHoldTime);
+            yield return fader.FadeIn(fadeInTime);
+            if (!keepTransitioningFlag) IsTransitioning = false;
 
-            PlayerHaptics.Both(0.3f, 0.1f);
-            if (hint != null)
-                hint.Show(KoreanName(BoardedType) + " 탑승 · 걸어서 이동, 먼 칸은 레이저 · B: 내리기", 4f);
-            SelectBoardedIfMyTurn();
+            PlayerHaptics.Pulse(true, PlayerHaptics.Weak, 0.06f);   // 블링크 도착: 오른손 약, 짧게
             Boarded?.Invoke(x, y);
+
+            if (gameFlow.IsPlayerTurn) CheckRefit();
         }
 
-        IEnumerator UnboardRoutine()
+        IEnumerator Blink(Action whileDark)
         {
             IsTransitioning = true;
-            yield return fader.FadeOut(fadeDuration);
-            RestoreRig();
-            yield return fader.FadeIn(fadeDuration);
+            yield return fader.FadeOut(fadeOutTime);
+            whileDark();
+            yield return new WaitForSeconds(darkHoldTime);
+            yield return fader.FadeIn(fadeInTime);
             IsTransitioning = false;
-            Unboarded?.Invoke();
+            PlayerHaptics.Pulse(true, PlayerHaptics.Weak, 0.06f);
         }
 
-        void SaveAndFreezeRig()
+        void RefreshBoardedMark()
         {
-            Transform root = OriginRoot;
-            savedPosition = root.position;
-            savedRotation = root.rotation;
-            savedScale = root.localScale;
-            savedNearClip = xrOrigin.Camera.nearClipPlane;
+            if (markers == null) return;
+            if (IsBoarded) markers.Set("boarded", new Vector2Int(BoardedX, BoardedY), MarkKind.Boarded);
+            else markers.Clear("boarded");
+        }
 
-            // 스틱 이동·회전·텔레포트·중력·점프 등은 칸 단위 이동과 충돌하므로 탑승 중에는 끈다
-            disabledBehaviours.Clear();
-            foreach (var p in FindObjectsByType<LocomotionProvider>(FindObjectsSortMode.None)) Disable(p);
-            foreach (var b in FindObjectsByType<XRBodyTransformer>(FindObjectsSortMode.None)) Disable(b);
+        // ───────────────────────── 보드 맞추기 ─────────────────────────
 
-            // 보드는 공중(테이블 높이)에 있고 칸 큐브에 콜라이더가 있어서, 몸 충돌체가 있으면 밀리거나 떨어질 수 있다
-            characterController = root.GetComponentInChildren<CharacterController>();
-            if (characterController != null)
+        /// <summary>내 탑승 기물이 갈 수 있는 칸 중 플레이 영역 밖 칸이 있으면 보드 맞추기를 안내한다.</summary>
+        void CheckRefit()
+        {
+            if (!IsBoarded || placer == null || !placer.IsPlaced) return;
+            bool outside = false;
+            foreach (Move m in gameFlow.GetLegalMovesFrom(BoardedX, BoardedY))
+                if (!placer.IsSquareInside(m.ToX, m.ToY)) { outside = true; break; }
+
+            RefitPending = outside;
+            placer.ShowCenterMarker(outside);
+            if (outside) ShowHint("보드 맞추기: 방 가운데 표시까지 걸어가세요", 0f, HintStyle.Task);
+        }
+
+        void Update()
+        {
+            if (!RefitPending || IsTransitioning || Head == null || placer == null) return;
+            if (placer.Area.HorizontalDistanceToCenter(Head.position) > refitRadius) return;
+
+            // 걸어가는 동안 보드는 움직이지 않고, 도착하면 깜빡이는 동안 보드를 영역 안으로 맞춘다
+            RefitPending = false;
+            StartCoroutine(Blink(() =>
             {
-                characterControllerWasEnabled = characterController.enabled;
-                characterController.enabled = false;
-            }
+                placer.Recenter();
+                placer.ShowCenterMarker(false);
+            }));
+            if (hint != null) hint.Hide();
         }
 
-        void Disable(Behaviour b)
+        // ───────────────────────── GameFlow 연동 ─────────────────────────
+
+        void HandleMoveDecided(Move move)
         {
-            if (b == null || !b.enabled) return;
-            b.enabled = false;
-            disabledBehaviours.Add(b);
+            WasBoardedBeforeMove = IsBoarded;
+            PreMoveBoardedX = BoardedX;
+            PreMoveBoardedY = BoardedY;
         }
 
-        void RestoreRig()
+        void HandleTurnStart(PieceColor side)
         {
-            BoardGeometry.SetVisible(hiddenPiece, true);
-            hiddenPiece = null;
-            DestroyWeapon();
-
-            Transform root = OriginRoot;
-            if (root != null)
+            if (side != gameFlow.PlayerColor)
             {
-                root.localScale = savedScale;
-                root.SetPositionAndRotation(savedPosition, savedRotation);
+                ShowHint("상대 차례", 1.5f, HintStyle.Default);
+                return;
             }
-            if (xrOrigin != null && xrOrigin.Camera != null) xrOrigin.Camera.nearClipPlane = savedNearClip;
-            foreach (var (line, width) in scaledLines) if (line != null) line.widthMultiplier = width;
-            scaledLines.Clear();
 
-            if (characterController != null) characterController.enabled = characterControllerWasEnabled;
-            foreach (var b in disabledBehaviours) if (b != null) b.enabled = true;
-            disabledBehaviours.Clear();
+            SwapUsedThisTurn = false;
+            SwapAvailabilityChanged?.Invoke(true);
+            if (IsSelecting) return;   // 탈 기물을 고르는 중이면 그 안내를 유지
 
-            IsBoarded = false;
-            BoardedX = BoardedY = -1;
-        }
-
-        void ApplyBoardedScale()
-        {
-            float s = Geometry.SquareSizeWorld / Mathf.Max(0.01f, realMetersPerSquare);
-            OriginRoot.localScale = savedScale * s;
-            // near clip은 월드 단위라 몸이 작아져도 자동으로 줄지 않는다
-            xrOrigin.Camera.nearClipPlane = boardedNearClip * s;
-
-            // 레이저 선 굵기도 월드 단위라, 줄이지 않으면 작아진 눈에는 10배 굵게 보인다.
-            // 기물 교체 때 다시 불려도 두 번 줄이지 않도록 처음 한 번만 한다.
-            if (scaledLines.Count > 0) return;
-            foreach (var line in OriginRoot.GetComponentsInChildren<LineRenderer>(true))
+            if (gameFlow.IsInCheck(side))
             {
-                scaledLines.Add((line, line.widthMultiplier));
-                line.widthMultiplier *= s;
+                ShowHint("체크!", 3f, HintStyle.Alert);
+                PlayerHaptics.Both(PlayerHaptics.Medium, 0.08f);
+                PlayerHaptics.Both(PlayerHaptics.Medium, 0.08f, 0.15f);
             }
-        }
+            else ShowHint("내 차례", 1.5f, HintStyle.Default);
 
-        /// <summary>상대 진영을 바라보게 돌린다 (백이면 보드 +Z, 흑이면 -Z).</summary>
-        void FaceOpponent()
-        {
-            Vector3 forward = Geometry.Forward * (gameFlow.PlayerColor == PieceColor.White ? 1f : -1f);
-            xrOrigin.MatchOriginUpCameraForward(Geometry.Up, forward);
+            CheckRefit();
         }
 
         /// <summary>
-        /// 머리(카메라)가 칸 중앙 위에 오고 발이 보드 면에 닿도록 XR Origin을 옮긴다.
+        /// 수 연출(IMovePresenter). 내 탑승 기물이 움직이면 따라가고, 잡히면 페이드 후 갈아타기 선택이 끝날 때까지 기다린다.
         /// </summary>
-        /// <remarks>XR Origin 원점이 아니라 머리를 기준으로 맞춘다. 플레이어가 방 한가운데 서 있지 않아도 정확히 칸 위에 선다.</remarks>
-        public void PlaceHeadOnSquare(int x, int y)
+        public IEnumerator PresentMove(MoveInfo info)
         {
-            Transform root = OriginRoot;
-            Vector3 up = Geometry.Up;
-            Vector3 target = Geometry.SquareTopWorld(x, y);
+            if (!WasBoardedBeforeMove || !IsBoarded) yield break;
+            int bx = PreMoveBoardedX, by = PreMoveBoardedY;
 
-            Vector3 horizontal = Vector3.ProjectOnPlane(target - Head.position, up);
-            root.position += horizontal;
-            float height = Vector3.Dot(target - root.position, up);
-            root.position += up * height;
+            // ── 내 탑승 기물이 잡힘 (기획 #8) ──
+            if (info.IsCapture && info.CaptureX == bx && info.CaptureY == by)
+            {
+                yield return LostRoutine(info);
+                yield break;
+            }
+
+            // ── 내 탑승 기물이 움직임 ──
+            Move m = info.Move;
+            int nx = bx, ny = by;
+            if (m.FromX == bx && m.FromY == by)
+            {
+                nx = m.ToX;
+                ny = m.ToY;
+            }
+            else if (m.IsCastle && m.FromY == by)
+            {
+                // 내가 룩이면 룩과 함께 블링크한다 (기획 #2)
+                int rookFrom = m.ToX == 6 ? 7 : 0, rookTo = m.ToX == 6 ? 5 : 3;
+                if (bx == rookFrom) nx = rookTo;
+            }
+            if (nx == bx && ny == by) yield break;
+
+            BoardedX = nx;
+            BoardedY = ny;
+            RefreshBoardedMark();
+
+            // 걸어서 둔 수면 이미 그 칸에 서 있다. 그 외(캐슬링 룩 등)는 블링크로 따라간다.
+            BoardGeometry geo = Geometry;
+            bool standingThere = Head != null && geo.TryWorldToSquare(Head.position, out int hx, out int hy) && hx == nx && hy == ny;
+            if (!standingThere)
+                yield return Blink(() => placer.MoveSquareUnder(Head.position, nx, ny));
+        }
+
+        /// <summary>
+        /// 탑승 기물을 잃음: 강한 진동 → 0.5초 페이드 → 무기 없이 밝아짐 → "잃었습니다" → 갈아타기 선택.
+        /// 고르기 전에는 내 턴이 시작되지 않는다(기획 #4) → 고를 때까지 이 연출이 GameFlow를 붙잡아 둔다.
+        /// </summary>
+        IEnumerator LostRoutine(MoveInfo info)
+        {
+            PlayerHaptics.Both(PlayerHaptics.Strong, 0.25f);   // 짧고 묵직하게 (기획 #6)
+            yield return new WaitForSeconds(0.35f);             // 공격자가 다가오는 모습 (AI 턴 연출 #8에서 다듬음)
+
+            IsTransitioning = true;
+            yield return fader.FadeOut(lostFadeTime);
+            DestroyWeapon();
+            hiddenPiece = null;   // 잡힌 기물은 BoardView가 지운다
+            IsBoarded = false;
+            BoardedX = BoardedY = -1;
+            RefreshBoardedMark();
+            BoardedPieceLost?.Invoke();
+            ShowHint("탑승한 기물을 잃었습니다", 2f, HintStyle.Alert);
+            yield return new WaitForSeconds(0.2f);
+            yield return fader.FadeIn(fadeInTime);
+            IsTransitioning = false;
+            yield return new WaitForSeconds(2f);
+
+            // 이 수로 대국이 끝나면(체크메이트 등) 고르지 않고 결과로 간다 (기획 #2 엣지 케이스)
+            Board after = gameFlow.GetBoardSnapshot();
+            after.MakeMove(info.Move);
+            if (after.GetResult() != GameResult.Ongoing) yield break;
+
+            BeginSelection(SelectReason.Lost, new Vector2Int(info.CaptureX, info.CaptureY));
+            while (IsSelecting || IsTransitioning) yield return null;
         }
 
         // ───────────────────────── 무기 ─────────────────────────
@@ -370,7 +556,6 @@ namespace WizardChess.Player
                 w = BuildPlaceholderWeapon(type);
                 w.transform.SetParent(weaponHand, false);
             }
-            // 손(컨트롤러)의 자식이라 XR Origin과 같이 축소된다. 프리팹은 실제 크기(m)로 만들면 된다.
             w.name = "Weapon_" + type;
             CurrentWeapon = w;
         }
@@ -385,11 +570,10 @@ namespace WizardChess.Player
         {
             foreach (var i in go.GetComponentsInChildren<XRBaseInteractable>(true)) Destroy(i);
             foreach (var rb in go.GetComponentsInChildren<Rigidbody>(true)) Destroy(rb);
-            // 콜라이더가 남으면 내 레이저가 무기에 막힌다
-            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);   // 레이저가 무기에 막히지 않게
         }
 
-        /// <summary>무기 모델이 오기 전까지 쓰는 도형 무기. 길이 단위는 실제 m.</summary>
+        /// <summary>무기 모델이 오기 전까지 쓰는 도형 무기 (기획 #5 기물별 무기, 실제 m 단위). 3단계에서 다듬는다.</summary>
         GameObject BuildPlaceholderWeapon(PieceType type)
         {
             var root = new GameObject("Weapon");
@@ -399,23 +583,25 @@ namespace WizardChess.Player
 
             switch (type)
             {
-                case PieceType.Knight:   // 창: 찌르기
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.45f), new Vector3(0.03f, 0.6f, 0.03f), true, wood);
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 1.1f), new Vector3(0.05f, 0.05f, 0.16f), false, metal);
+                case PieceType.King:     // 셉터 약 50cm, 가운데쯤을 쥔다
+                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.1f), new Vector3(0.03f, 0.25f, 0.03f), true, gold);
+                    Part(root, PrimitiveType.Sphere, new Vector3(0f, 0f, 0.37f), new Vector3(0.08f, 0.08f, 0.08f), false, gold);
                     break;
-                case PieceType.Rook:     // 망치: 내려치기
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.25f), new Vector3(0.035f, 0.3f, 0.035f), true, wood);
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.58f), new Vector3(0.22f, 0.14f, 0.14f), false, metal);
-                    break;
-                case PieceType.Bishop:   // 지팡이: 휘두르기
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.35f), new Vector3(0.03f, 0.55f, 0.03f), true, wood);
-                    Part(root, PrimitiveType.Sphere, new Vector3(0f, 0f, 0.93f), new Vector3(0.1f, 0.1f, 0.1f), false, new Color(0.5f, 0.7f, 1f));
-                    break;
-                default:                 // 퀸·킹: 검, 베기
-                    Color trim = type == PieceType.King ? gold : metal;
+                case PieceType.Queen:    // 장검 약 90cm
                     Part(root, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.035f, 0.09f, 0.035f), true, wood);
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.1f), new Vector3(0.2f, 0.03f, 0.04f), false, trim);
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.52f), new Vector3(0.06f, 0.012f, 0.8f), false, metal);
+                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.1f), new Vector3(0.2f, 0.03f, 0.04f), false, gold);
+                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.5f), new Vector3(0.05f, 0.012f, 0.75f), false, metal);
+                    break;
+                case PieceType.Rook:     // 활 위아래 약 90cm, 가운데 손잡이
+                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.05f), new Vector3(0.03f, 0.9f, 0.03f), false, wood);
+                    break;
+                case PieceType.Bishop:   // 지팡이 약 90cm, 가운데쯤
+                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.15f), new Vector3(0.03f, 0.45f, 0.03f), true, wood);
+                    Part(root, PrimitiveType.Sphere, new Vector3(0f, 0f, 0.62f), new Vector3(0.09f, 0.09f, 0.09f), false, new Color(0.5f, 0.7f, 1f));
+                    break;
+                default:                 // 나이트 창 약 90cm
+                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.35f), new Vector3(0.03f, 0.42f, 0.03f), true, wood);
+                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.82f), new Vector3(0.05f, 0.05f, 0.14f), false, metal);
                     break;
             }
             return root;
@@ -427,7 +613,6 @@ namespace WizardChess.Player
             Destroy(go.GetComponent<Collider>());
             go.transform.SetParent(root.transform, false);
             go.transform.localPosition = position;
-            // 실린더는 기본이 세로(Y)라 앞(Z)으로 눕힌다
             go.transform.localRotation = alongZ ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
             go.transform.localScale = scale;
 
@@ -438,91 +623,11 @@ namespace WizardChess.Player
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
-        // ───────────────────────── GameFlow 연동 ─────────────────────────
+        // ───────────────────────── 유틸 ─────────────────────────
 
-        void HandleMoveDecided(Move move)
+        void ShowHint(string message, float seconds, HintStyle style)
         {
-            // 연출이 시작되기 전 상태를 남겨 둔다. 연출끼리는 동시에 돌기 때문에 이 값을 기준으로 판단해야 순서가 꼬이지 않는다.
-            WasBoardedBeforeMove = IsBoarded;
-            PreMoveBoardedX = BoardedX;
-            PreMoveBoardedY = BoardedY;
-        }
-
-        void HandleTurnStart(PieceColor side)
-        {
-            if (side == gameFlow.PlayerColor) SelectBoardedIfMyTurn();
-        }
-
-        /// <summary>
-        /// 내 차례에 탄 기물을 선택 상태로 만든다. 갈 수 있는 칸이 초록색으로 보이고,
-        /// 레이저로 초록 칸을 누르면 BoardInputAdapter가 그대로 수를 낸다(먼 칸 이동 = 대체 입력).
-        /// </summary>
-        void SelectBoardedIfMyTurn()
-        {
-            if (!IsBoarded || IsTransitioning || inputAdapter == null || !gameFlow.IsPlayerTurn) return;
-            inputAdapter.Select(BoardedX, BoardedY);
-        }
-
-        void HandleGameOver(GameResult result)
-        {
-            if (unboardOnGameOver && IsBoarded) StartCoroutine(UnboardAfter(2f));
-        }
-
-        IEnumerator UnboardAfter(float seconds)
-        {
-            yield return new WaitForSeconds(seconds);
-            while (IsTransitioning) yield return null;
-            if (IsBoarded) yield return UnboardRoutine();
-        }
-
-        /// <summary>
-        /// 수 연출(IMovePresenter). 내 기물이 움직이면 시점을 따라가고, 내 기물이 잡히면 내린다.
-        /// </summary>
-        public IEnumerator PresentMove(MoveInfo info)
-        {
-            if (!WasBoardedBeforeMove || !IsBoarded) yield break;
-
-            int bx = PreMoveBoardedX, by = PreMoveBoardedY;
-
-            // 내 기물이 잡힘 → 공격자가 도착하는 걸 잠깐 보여준 뒤 하차
-            if (info.IsCapture && info.CaptureX == bx && info.CaptureY == by)
-            {
-                PlayerHaptics.Both(0.8f, 0.3f);
-                yield return new WaitForSeconds(0.35f);
-                while (IsTransitioning) yield return null;
-                yield return UnboardRoutine();
-                if (hint != null) hint.Show("기물이 잡혔어요! 다른 기물을 레이저로 고르고 A로 탑승하세요", 4f);
-                BoardedPieceLost?.Invoke();
-                yield break;
-            }
-
-            // 내 기물의 새 칸 계산 (캐슬링이면 룩도 움직인다)
-            Move m = info.Move;
-            int nx = bx, ny = by;
-            if (m.FromX == bx && m.FromY == by)
-            {
-                nx = m.ToX;
-                ny = m.ToY;
-            }
-            else if (m.IsCastle && m.FromY == by)
-            {
-                int rookFrom = m.ToX == 6 ? 7 : 0, rookTo = m.ToX == 6 ? 5 : 3;
-                if (bx == rookFrom) nx = rookTo;
-            }
-            if (nx == bx && ny == by) yield break;
-
-            BoardedX = nx;
-            BoardedY = ny;
-
-            // 걸어서 이미 그 칸에 서 있으면 그대로 둔다. 레이저로 멀리 갔으면 블링크로 옮긴다.
-            if (Geometry.OffsetFromCenterInSquares(Head.position, nx, ny) > recenterThreshold)
-            {
-                IsTransitioning = true;
-                yield return fader.FadeOut(fadeDuration);
-                PlaceHeadOnSquare(nx, ny);
-                yield return fader.FadeIn(fadeDuration);
-                IsTransitioning = false;
-            }
+            if (hint != null) hint.Show(message, seconds, style);
         }
 
         public static string KoreanName(PieceType t)

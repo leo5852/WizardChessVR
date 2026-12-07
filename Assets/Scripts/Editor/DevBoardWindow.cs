@@ -10,7 +10,7 @@ namespace WizardChess.EditorTools
 {
     /// <summary>
     /// 메뉴 "WizardChess > 개발자 도구 (체스판 편집)".
-    /// Play 전: 시작 배치를 편집해서 씬에 저장. Play 중: 판 바로 바꾸기, AI 수 직접 고르기, 내 수 바로 두기, 탑승/하차.
+    /// Play 전: 시작 배치를 편집해서 씬에 저장. Play 중: 판 바로 바꾸기, AI 수 직접 고르기, 내 수 바로 두기, 탑승 고르기·교체.
     /// </summary>
     public class DevBoardWindow : EditorWindow
     {
@@ -276,20 +276,34 @@ namespace WizardChess.EditorTools
             {
                 EditorGUILayout.Space();
                 EditorGUILayout.LabelField("탑승", EditorStyles.boldLabel);
-                string status = boarding.IsBoarded
-                    ? PlayerBoarding.KoreanName(boarding.BoardedType) + " " + Board.SquareName(boarding.BoardedX, boarding.BoardedY)
-                    : "탑승 안 함";
-                EditorGUILayout.LabelField("상태", status + (boarding.IsTransitioning ? " (전환 중)" : ""));
+                string status = boarding.IsSelecting
+                    ? (boarding.CurrentSelectReason == PlayerBoarding.SelectReason.Initial ? "탑승 기물 고르는 중" : "갈아탈 기물 고르는 중")
+                    : boarding.IsBoarded
+                        ? PlayerBoarding.KoreanName(boarding.BoardedType) + " " + Board.SquareName(boarding.BoardedX, boarding.BoardedY)
+                        : "탑승 안 함";
+                status += boarding.IsTransitioning ? " (전환 중)" : "";
+                status += boarding.SwapUsedThisTurn ? " · 이번 턴 교체 사용함" : "";
+                status += boarding.RefitPending ? " · 보드 맞추기 대기" : "";
+                EditorGUILayout.LabelField("상태", status);
+                if (boarding.Placer != null && boarding.Placer.IsPlaced)
+                {
+                    PlayArea a = boarding.Placer.Area;
+                    EditorGUILayout.LabelField("보드", "영역 " + a.Width.ToString("0.00") + "×" + a.Depth.ToString("0.00") + "m ("
+                        + (a.FromDevice ? "기기 경계" : "대체 크기") + "), 칸 " + (boarding.Placer.SquareSize * 100f).ToString("0") + "cm");
+                }
 
                 EditorGUILayout.BeginHorizontal();
                 boardSquare = EditorGUILayout.TextField("칸 (예: e4)", boardSquare);
-                if (GUILayout.Button("탑승", GUILayout.Width(50)) && TryParseSquare(boardSquare, out int bx, out int by))
+                bool parsed = TryParseSquare(boardSquare, out int bx, out int by);
+                if (GUILayout.Button("고르기/교체", GUILayout.Width(80)) && parsed)
                 {
-                    string why = boarding.WhyCannotBoard(bx, by);
-                    if (why != null) Debug.LogWarning("[WizardChess 개발자 도구] 탑승 불가: " + why);
-                    else boarding.TryBoard(bx, by);
+                    // 고르는 중이면 그 칸을 고른 것처럼, 아니면 탑승 교체 규칙(턴당 1회)대로
+                    bool ok = boarding.IsSelecting ? boarding.TryBoard(bx, by) : boarding.TrySwap(bx, by);
+                    if (!ok) Debug.LogWarning("[WizardChess 개발자 도구] 탑승 불가: "
+                                              + (boarding.IsSelecting ? "후보가 아닌 칸" : boarding.WhyCannotSwap(bx, by)));
                 }
-                if (GUILayout.Button("하차", GUILayout.Width(50))) boarding.Unboard();
+                if (GUILayout.Button("강제 탑승", GUILayout.Width(70)) && parsed && !boarding.DebugForceBoard(bx, by))
+                    Debug.LogWarning("[WizardChess 개발자 도구] 강제 탑승 불가: 내 기물(폰 제외)이 아니거나 전환 중");
                 EditorGUILayout.EndHorizontal();
             }
         }
