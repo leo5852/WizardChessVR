@@ -53,33 +53,31 @@ namespace WizardChess.Player
             BoardGeometry geo = boarding.Geometry;
             if (!geo.IsValid) yield break;
 
-            // 연출 시작 시점(BoardView가 움직이기 전)에 잡힐 기물을 대역으로 바꿔 둔다
-            GameObject victim = MakeStandIn(geo.FindPieceObject(info.CaptureX, info.CaptureY));
-            if (victim == null) yield break;
-
             bool wasBoarded = boarding.WasBoardedBeforeMove;
             bool playerStrikes = wasBoarded && info.IsPlayerMove
                                  && info.Move.FromX == boarding.PreMoveBoardedX && info.Move.FromY == boarding.PreMoveBoardedY;
             bool playerIsVictim = wasBoarded
                                   && info.CaptureX == boarding.PreMoveBoardedX && info.CaptureY == boarding.PreMoveBoardedY;
 
+            // 내 탑승 기물이 잡힐 때는 부서지는 모습 대신 화면을 어둡게 넘긴다 (기획 #8, PlayerBoarding.LostRoutine)
+            if (playerIsVictim) yield break;
+
+            // 연출 시작 시점(BoardView가 움직이기 전)에 잡힐 기물을 대역으로 바꿔 둔다
+            GameObject victim = MakeStandIn(geo.FindPieceObject(info.CaptureX, info.CaptureY));
+            if (victim == null) yield break;
+
             if (playerStrikes)
             {
-                // 레이저로 멀리 이동했으면 PlayerBoarding이 블링크로 옮기는 중일 수 있다. 끝날 때까지 기다린다.
+                // 걸어서 적 칸에 서서 확인한 경우. 상대가 내 몸과 겹치지 않게 살짝 앞으로 밀어 둔다.
+                // TODO(3단계): 지휘로 잡기의 블링크 두 번, 기물별 동작·궤적 가이드, 시간 제한 없음
                 yield return null;
                 yield return WaitWhileTransitioning();
-                // 플레이어는 상대가 있던 칸에 서게 되므로, 상대가 내 몸과 겹치지 않게 살짝 앞으로 밀어 둔다
                 yield return StepAwayFromPlayer(victim, geo, info);
                 yield return WaitForSwing();
             }
             else
             {
                 yield return new WaitForSeconds(attackDelay);
-                if (playerIsVictim)
-                {
-                    // 내가 탄 기물이 잡힘: PlayerBoarding이 하차시키는 동안 기다렸다가, 밖에서 쓰러지는 모습을 보여준다
-                    yield return WaitWhileTransitioning();
-                }
             }
 
             Vector3 attackerFrom = geo.SquareTopWorld(info.Move.FromX, info.Move.FromY);

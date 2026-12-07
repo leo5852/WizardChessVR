@@ -24,6 +24,16 @@ namespace WizardChess.Player
         public BoardView View => view;
         /// <summary>칸 한 변의 월드 길이(m)</summary>
         public float SquareSizeWorld => localSquare * board.lossyScale.x;
+        /// <summary>칸 한 변 (보드 로컬 단위). BoardView의 squareSize와 같다.</summary>
+        public float LocalSquareSize => localSquare;
+        /// <summary>보드 Transform</summary>
+        public Transform Board => board;
+
+        /// <summary>(x, y) 칸 윗면 중앙의 보드 로컬 위치</summary>
+        public Vector3 SquareTopLocal(int x, int y)
+        {
+            return new Vector3(localA1.x + x * localSquare, localA1.y, localA1.z + y * localSquare);
+        }
         /// <summary>보드 윗방향</summary>
         public Vector3 Up => board.up;
         /// <summary>백 진영에서 흑 진영 쪽을 향하는 방향 (보드 +Z)</summary>
@@ -55,8 +65,7 @@ namespace WizardChess.Player
         /// <summary>(x, y) 칸 윗면 중앙의 월드 위치</summary>
         public Vector3 SquareTopWorld(int x, int y)
         {
-            var local = new Vector3(localA1.x + x * localSquare, localA1.y, localA1.z + y * localSquare);
-            return board.TransformPoint(local);
+            return board.TransformPoint(SquareTopLocal(x, y));
         }
 
         /// <summary>월드 위치가 보드의 어느 칸 위에 있는지. 보드 밖이면 false.</summary>

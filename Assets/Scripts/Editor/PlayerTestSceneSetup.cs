@@ -54,6 +54,9 @@ namespace WizardChess.EditorTools
             var gesture = Ensure<SwingGestureDetector>(go);
             var capture = Ensure<CaptureCinematic>(go);
             var dev = Ensure<WizardChess.DevTools.DevBoardTools>(go);
+            var placer = Ensure<RoomBoardPlacer>(go);
+            var markers = Ensure<FloorMarkers>(go);
+            var fader = Ensure<NearPieceFader>(go);
 
             var flow = Object.FindAnyObjectByType<GameFlow>();
             var view = Object.FindAnyObjectByType<BoardView>();
@@ -67,16 +70,19 @@ namespace WizardChess.EditorTools
             Set(boarding, "hint", hint);
             if (origin != null) Set(boarding, "weaponHand", FindDeep(origin.transform, "Right Controller"));
             Set(hint, "font", FindKoreanFont());
+            Set(boarding, "placer", placer);
+            Set(boarding, "markers", markers);
+            Set(placer, "boardView", view);
+            Set(placer, "xrOrigin", origin);
+            Set(markers, "boardView", view);
+            Set(markers, "labelFont", FindKoreanFont());
+            Set(fader, "boarding", boarding);
             Set(walk, "boarding", boarding);
             Set(input, "boarding", boarding);
-            Set(input, "walk", walk);
-            Set(input, "inputAdapter", adapter);
             Set(gesture, "boarding", boarding);
             Set(capture, "boarding", boarding);
             Set(capture, "gesture", gesture);
             Set(dev, "gameFlow", flow);
-            Set(dev, "boardView", view);
-            Set(dev, "inputAdapter", adapter);
             Set(dev, "boarding", boarding);
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -87,7 +93,7 @@ namespace WizardChess.EditorTools
                              + (adapter == null ? " BoardInputAdapter" : "") + (origin == null ? " XROrigin" : "");
             if (missing.Length > 0) Debug.LogWarning("[WizardChess] 테스트 씬에서 찾지 못한 것:" + missing);
             Debug.Log("[WizardChess] 탑승 테스트 씬 준비 완료: " + TestScene
-                      + "\n조작: 레이저로 내 기물(폰 제외) 선택 → A(F5) 탑승 · 걸어서 칸 이동 후 A 확정 · 먼 칸은 레이저 · B(F6) 하차");
+                      + "\n조작: 대국 시작 후 레이저로 탈 기물(폰 제외) 클릭 → 걸어서 칸에 서서 A(F5)로 확인 · 교체는 개발자 도구 창");
         }
 
         /// <summary>첫 칸에 머티리얼을 넣고 나머지(선택 인자)는 null로 둔 인자 배열</summary>

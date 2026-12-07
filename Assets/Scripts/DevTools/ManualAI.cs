@@ -71,6 +71,15 @@ namespace WizardChess.DevTools
             Clear();
         }
 
+        /// <summary>새 판·기권 때 GameFlow가 부른다. 기다리던 수와 원래 AI의 탐색을 모두 버린다.</summary>
+        public override void CancelSearch()
+        {
+            var p = pending;
+            Clear();
+            if (p != null) p.TrySetResult(null);
+            if (Inner != null && Inner != this) Inner.CancelSearch();
+        }
+
         void Clear()
         {
             pending = null;
