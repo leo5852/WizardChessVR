@@ -379,7 +379,7 @@ MonoBehaviour:
   - "\uBE44\uC20D"
   - "\uC8FC\uAD50"
   - bishop
-  debugPhrase: "\uD038\uC73C\uB85C \uD655\uC815"
+  debugPhrase: Knight to F3.
 --- !u!114 &377645371
 MonoBehaviour:
   m_ObjectHideFlags: 0

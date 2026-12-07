@@ -24,7 +24,7 @@ namespace WizardChess.Command
     {
         [Tooltip("Meta → Voice SDK → Get Started로 만든 Wit 설정. 비워 두면 Resources/" + ConfigResourcePath + "를 읽는다")]
         [SerializeField] WitConfiguration witConfiguration;
-        [Tooltip("말하기 버튼을 뗀 뒤 더 듣는 시간(초). 바로 끊으면 말끝(\"확정\"의 \"정\")이 잘린다")]
+        [Tooltip("말하기 버튼을 뗀 뒤 더 듣는 시간(초). 바로 끊으면 말끝(\"Knight to F3\"의 \"F3\")이 잘린다")]
         [SerializeField] float releaseTailSeconds = 0.5f;
 
         /// <summary>인스펙터 칸이 비었을 때 읽는 Resources 경로 (git에 올리지 않는 폴더)</summary>
@@ -35,7 +35,7 @@ namespace WizardChess.Command
         string notReadyMessage = "";   // 음성 인식을 켜지 못한 이유 (패널에 보여줌)
         InputAction talkAction;
         bool handledThisPress;   // 한 번 누를 때 받아쓰기를 한 번만 처리 (중복 확정 방지)
-        // Wit는 한 번 말한 것을 "확" / "정"처럼 여러 조각의 확정본으로 보낼 수 있다. 요청이 끝날 때 모아서 처리한다.
+        // Wit는 한 번 말한 것을 "Knight to" / "F3"처럼 여러 조각의 확정본으로 보낼 수 있다. 요청이 끝날 때 모아서 처리한다.
         readonly System.Text.StringBuilder heard = new System.Text.StringBuilder();
         Coroutine pendingStop;   // 버튼을 뗀 뒤 조금 더 듣고 끊기
         readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
