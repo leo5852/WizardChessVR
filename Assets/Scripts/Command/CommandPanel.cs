@@ -95,9 +95,10 @@ namespace WizardChess.Command
         // ───────────────────────── 만든 UI ─────────────────────────
 
         CommandMode mode;
+        VoiceCommand voice;   // 없어도 된다
         GameObject panelRoot;
         Canvas canvas;
-        TMP_Text statusText, lastMoveText, infoText, pendingText, resignLabel;
+        TMP_Text statusText, lastMoveText, infoText, pendingText, resignLabel, voiceText;
         Button confirmButton, cancelButton, resignButton;
         readonly CellView[,] cells = new CellView[8, 8];   // 화면 위치 [열, 행], 행 0이 위
         GameObject promotionLayer;            // 승진 기물 고르기: 보드를 어둡게 덮고 그 위에 보기 네 개
@@ -124,6 +125,7 @@ namespace WizardChess.Command
         void Awake()
         {
             mode = GetComponent<CommandMode>();
+            voice = GetComponent<VoiceCommand>();
             circleSprite = MakeCircleSprite(64);
             roundedSprite = MakeRoundedSprite(128, RoundedSpriteRadius);
             Build();
@@ -138,6 +140,7 @@ namespace WizardChess.Command
         void OnEnable()
         {
             mode.Changed += MarkDirty;
+            if (voice != null) voice.Heard += OnVoiceHeard;
             toggleAction.performed += OnToggle;
             toggleAction.Enable();
         }
@@ -145,6 +148,7 @@ namespace WizardChess.Command
         void OnDisable()
         {
             mode.Changed -= MarkDirty;
+            if (voice != null) voice.Heard -= OnVoiceHeard;
             toggleAction.performed -= OnToggle;
             toggleAction.Disable();
         }
@@ -218,6 +222,7 @@ namespace WizardChess.Command
         // ───────────────────────── 그리기 ─────────────────────────
 
         void MarkDirty() => dirty = true;
+        void OnVoiceHeard(string phrase, VoiceResult result) => dirty = true;
 
         void Refresh()
         {
@@ -262,6 +267,7 @@ namespace WizardChess.Command
                 ? "마지막 수: " + Board.SquareName(last.Value.FromX, last.Value.FromY) + " → " + Board.SquareName(last.Value.ToX, last.Value.ToY)
                 : "";
             pendingText.text = PendingLine(flow);
+            if (voiceText != null) voiceText.text = VoiceLine();
             infoText.text = flow.IsGameStarted
                 ? "당신: " + (flow.PlayerColor == PieceColor.White ? "백" : "흑") + "  ·  상대: AI"
                 : "";
@@ -373,6 +379,14 @@ namespace WizardChess.Command
             }
             if (flow.IsPlayerTurn) return "움직일 기물을 고르세요";
             return "";
+        }
+
+        string VoiceLine()
+        {
+            if (voice == null) return "";
+            if (!voice.HasHeard) return "<size=85%>\"확정\" \"취소\" \"퀸으로 확정\"</size>";
+            string color = voice.LastResult == VoiceResult.NotUnderstood || voice.LastResult == VoiceResult.NotNow ? "#FFB36E" : "#9FD8FF";
+            return "\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color>";
         }
 
         static Vector2Int FindKing(GameFlow flow, PieceColor color)
@@ -493,6 +507,17 @@ namespace WizardChess.Command
 
             infoText = NewText("Info", root, 20, TextAlignmentOptions.Center, dim);
             PlaceTop(infoText.rectTransform, FrameTop + 218, ButtonWidth, 28, -ColumnX);
+
+            if (voice != null)
+            {
+                var voiceHeader = NewText("VoiceHeader", root, 20, TextAlignmentOptions.Center, dim);
+                voiceHeader.text = "음성";
+                PlaceTop(voiceHeader.rectTransform, FrameTop + 300, ButtonWidth, 28, -ColumnX);
+
+                voiceText = NewText("Voice", root, 22, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.85f));
+                voiceText.textWrappingMode = TextWrappingModes.Normal;
+                PlaceTop(voiceText.rectTransform, FrameTop + 334, ButtonWidth, 80, -ColumnX);
+            }
 
             var hint = NewText("Hint", root, 18, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.4f));
             hint.text = "왼손 X: 패널 열기·닫기";
@@ -831,7 +856,8 @@ namespace WizardChess.Command
                    + " 승진고르기=" + (mode.IsChoosingPromotion ? Board.SquareName(mode.PromotionSquare.x, mode.PromotionSquare.y) : "-")
                    + " 대기=" + (mode.PendingMove.HasValue ? mode.PendingMove.Value.ToUci() : "-")
                    + " 확정가능=" + mode.CanConfirm
-                   + " | " + statusText.text + " | " + pendingText.text;
+                   + " | " + statusText.text + " | " + pendingText.text
+                   + (voiceText != null ? " | 음성: " + voiceText.text : "");
         }
 
         /// <summary>
