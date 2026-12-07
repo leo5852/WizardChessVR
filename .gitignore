@@ -85,3 +85,6 @@ crashlytics-build.properties
 /Assets/Resources/Private.meta
 # Voice SDK가 Server Access Token을 저장하는 파일
 /ProjectSettings/wit.config
+# Voice SDK가 각자 컴퓨터에서 만드는 파일 (Wit 앱 설정 백업, Conduit 목록)
+/ProjectSettings/WitConfigExports/
+/Assets/Oculus/Voice/Resources/ConduitManifest-*
