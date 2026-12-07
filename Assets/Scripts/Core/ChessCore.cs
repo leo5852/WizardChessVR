@@ -12,6 +12,18 @@ namespace WizardChess.Core
     public enum PieceColor { White, Black }
     public enum GameResult { Ongoing, WhiteWins, BlackWins, Draw }
 
+    /// <summary>게임이 끝난 이유. 결과 화면에 그대로 보여준다. 진행 중이면 None.</summary>
+    public enum GameEndReason
+    {
+        None,
+        Checkmate,
+        Stalemate,
+        InsufficientMaterial,   // 기물 부족 (킹 대 킹, 킹+나이트 대 킹 등)
+        ThreefoldRepetition,    // 같은 배치가 같은 차례에 세 번
+        FiftyMoveRule,          // 양쪽 50수 동안 캡처도 폰 이동도 없음
+        Resignation             // 기권 (Board는 모른다. GameFlow가 정한다)
+    }
+
     public static class PieceColorExtensions
     {
         public static PieceColor Opponent(this PieceColor c)
@@ -394,13 +406,109 @@ namespace WizardChess.Core
 
         public GameResult GetResult()
         {
+            GameEndReason reason;
+            return GetResult(out reason);
+        }
+
+        /// <summary>
+        /// 결과와 끝난 이유를 판정한다. 무승부는 모두 자동으로 처리한다(규칙 확정서).
+        /// </summary>
+        /// <param name="reason">끝난 이유. 진행 중이면 None.</param>
+        /// <param name="history">3회 반복을 판정할 기록. null이면 3회 반복은 보지 않는다(Board 혼자서는 지난 배치를 모른다).</param>
+        public GameResult GetResult(out GameEndReason reason, PositionHistory history = null)
+        {
+            // 체크메이트·스테일메이트를 먼저 본다. 50수째에 체크메이트가 나면 체크메이트가 우선이다.
             if (GetLegalMoves().Count == 0)
             {
-                if (!IsInCheck(SideToMove)) return GameResult.Draw;   // 스테일메이트
+                if (!IsInCheck(SideToMove))
+                {
+                    reason = GameEndReason.Stalemate;
+                    return GameResult.Draw;
+                }
+                reason = GameEndReason.Checkmate;
                 return SideToMove == PieceColor.White ? GameResult.BlackWins : GameResult.WhiteWins;
             }
-            if (HalfmoveClock >= 100) return GameResult.Draw;          // 50수 규칙
+            if (HasInsufficientMaterial())
+            {
+                reason = GameEndReason.InsufficientMaterial;
+                return GameResult.Draw;
+            }
+            if (HalfmoveClock >= 100)
+            {
+                reason = GameEndReason.FiftyMoveRule;
+                return GameResult.Draw;
+            }
+            if (history != null && history.CountOf(this) >= 3)
+            {
+                reason = GameEndReason.ThreefoldRepetition;
+                return GameResult.Draw;
+            }
+            reason = GameEndReason.None;
             return GameResult.Ongoing;
+        }
+
+        /// <summary>
+        /// 양쪽 모두 체크메이트를 만들 수 없는 기물만 남았는지.
+        /// 킹 대 킹, 킹+마이너 1개 대 킹, 그리고 남은 마이너가 모두 같은 색 칸의 비숍인 경우다.
+        /// </summary>
+        /// <remarks>킹+나이트 대 킹+나이트처럼 상대가 도와주면 메이트가 나는 배치는 무승부로 보지 않는다.</remarks>
+        public bool HasInsufficientMaterial()
+        {
+            int minors = 0, knights = 0;
+            bool bishopOnLight = false, bishopOnDark = false;
+            for (int x = 0; x < 8; x++)
+                for (int y = 0; y < 8; y++)
+                {
+                    switch (squares[x, y].Type)
+                    {
+                        case PieceType.Pawn:
+                        case PieceType.Rook:
+                        case PieceType.Queen:
+                            return false;
+                        case PieceType.Knight:
+                            minors++; knights++;
+                            break;
+                        case PieceType.Bishop:
+                            minors++;
+                            if ((x + y) % 2 == 0) bishopOnDark = true; else bishopOnLight = true;   // a1은 어두운 칸
+                            break;
+                    }
+                }
+            if (minors <= 1) return true;
+            // 나이트 없이 비숍만 남았고, 모두 같은 색 칸이면 어느 쪽도 메이트를 못 만든다
+            return knights == 0 && !(bishopOnLight && bishopOnDark);
+        }
+
+        /// <summary>
+        /// 3회 반복 판정용 배치 키: 기물 배치, 차례, 캐슬링 권리, 앙파상 칸.
+        /// </summary>
+        /// <remarks>
+        /// 앙파상 칸은 실제로 앙파상을 둘 수 있을 때만 넣는다. FEN은 폰이 2칸 갈 때마다 칸을 적어서,
+        /// 그대로 쓰면 같은 배치를 다른 배치로 센다.
+        /// </remarks>
+        public string PositionKey()
+        {
+            string fen = ToFen();
+            // FEN 앞 세 필드(배치, 차례, 캐슬링)
+            int third = IndexOfNth(fen, ' ', 3);
+            string key = fen.Substring(0, third);
+
+            bool epPossible = false;
+            if (EnPassantX >= 0)
+                foreach (var m in GetLegalMoves())
+                    if (m.IsEnPassant) { epPossible = true; break; }
+            return key + (epPossible ? " " + SquareName(EnPassantX, EnPassantY) : " -");
+        }
+
+        static int IndexOfNth(string s, char c, int n)
+        {
+            int idx = -1;
+            for (int i = 0; i < n; i++)
+            {
+                idx = s.IndexOf(c, idx + 1);
+                if (idx < 0) return s.Length;
+            }
+            return idx;
         }
 
         // ───────────────────────── 표기 변환 ─────────────────────────
@@ -492,5 +600,37 @@ namespace WizardChess.Core
             var p = squares[x, y];
             return p.Type == type && p.Color == color;
         }
+    }
+
+    /// <summary>
+    /// 지금까지 나온 배치를 세어 3회 반복을 판정한다.
+    /// </summary>
+    /// <remarks>
+    /// Board.MakeMove는 합법수 계산 중 복사본에서도 수없이 불리므로 Board 안에 기록을 두지 않고,
+    /// 실제 게임의 수를 두는 쪽(GameFlow)이 수를 둘 때마다 Record한다.
+    /// </remarks>
+    public class PositionHistory
+    {
+        readonly Dictionary<string, int> counts = new Dictionary<string, int>();
+
+        /// <summary>board의 현재 배치를 한 번 센다. 센 뒤의 횟수를 돌려준다.</summary>
+        public int Record(Board board)
+        {
+            string key = board.PositionKey();
+            int n;
+            counts.TryGetValue(key, out n);
+            counts[key] = ++n;
+            return n;
+        }
+
+        /// <summary>board의 현재 배치가 지금까지 몇 번 나왔는지</summary>
+        public int CountOf(Board board)
+        {
+            int n;
+            counts.TryGetValue(board.PositionKey(), out n);
+            return n;
+        }
+
+        public void Clear() { counts.Clear(); }
     }
 }
