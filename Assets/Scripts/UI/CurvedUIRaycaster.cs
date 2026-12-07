@@ -36,31 +36,38 @@ namespace WizardChess.UI
             if (eventData is TrackedDeviceEventData tracked)
             {
                 // XR 레이는 꺾인 선(점 목록)으로 온다. 앞 구간부터 처음 닿는 곳을 찾는다.
+                // 교차 한계는 구간 안으로 두고, 결과 거리에는 앞 구간 길이를 더해 다른 레이캐스터 결과와 비교되게 한다.
                 List<Vector3> points = tracked.rayPoints;
+                float travelled = 0f;
                 for (int i = 1; i < points.Count; i++)
                 {
                     Vector3 from = points[i - 1], to = points[i];
                     float length = Vector3.Distance(from, to);
                     if (length < 1e-5f) continue;
                     var ray = new Ray(from, (to - from) / length);
-                    if (Cast(ray, length, tracked.layerMask, cam, null, resultAppendList))
+                    if (Cast(ray, length, travelled, tracked.layerMask, cam, null, resultAppendList))
                     {
                         tracked.rayHitIndex = i;
                         return;
                     }
+                    travelled += length;
                 }
                 return;
             }
 
             // 마우스 등 화면 포인터
             if (cam == null) return;
-            Cast(cam.ScreenPointToRay(eventData.position), float.PositiveInfinity, ~0, cam, eventData.position, resultAppendList);
+            Cast(cam.ScreenPointToRay(eventData.position), float.PositiveInfinity, 0f, ~0, cam, eventData.position, resultAppendList);
         }
 
-        bool Cast(Ray ray, float maxDistance, LayerMask layerMask, Camera cam, Vector2? screenPosition, List<RaycastResult> results)
+        bool Cast(Ray ray, float maxDistance, float distanceOffset, LayerMask layerMask, Camera cam, Vector2? screenPosition,
+                  List<RaycastResult> results)
         {
             if (!Curved.Intersect(ray, maxDistance, out Vector3 worldHit, out Vector3 flatWorld, out float distance, out Vector3 normal))
                 return false;
+
+            // 필터(CanvasGroup, 마스크, 이미지 알파 판정)는 화면 좌표로 판정하므로, 평평한 캔버스 위의 같은 점을 화면에 투영해 넘긴다
+            Vector2 flatScreen = cam != null ? (Vector2)cam.WorldToScreenPoint(flatWorld) : Vector2.zero;
 
             hitGraphics.Clear();
             IList<Graphic> graphics = GraphicRegistry.GetRaycastableGraphicsForCanvas(Canvas);
@@ -72,6 +79,7 @@ namespace WizardChess.UI
                 if (((1 << g.gameObject.layer) & layerMask) == 0) continue;
                 Vector3 local = g.rectTransform.InverseTransformPoint(flatWorld);
                 if (!g.rectTransform.rect.Contains(local)) continue;
+                if (cam != null && !g.Raycast(flatScreen, cam)) continue;
                 hitGraphics.Add(g);
             }
             if (hitGraphics.Count == 0) return false;
@@ -85,7 +93,7 @@ namespace WizardChess.UI
                 {
                     gameObject = g.gameObject,
                     module = this,
-                    distance = distance,
+                    distance = distanceOffset + distance,
                     index = results.Count,
                     depth = g.depth,
                     sortingLayer = Canvas.sortingLayerID,

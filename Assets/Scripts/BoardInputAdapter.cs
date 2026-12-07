@@ -83,19 +83,39 @@ namespace WizardChess
             if (!mouseInputInEditor) return;
             var mouse = Mouse.current;
             if (mouse == null || !mouse.leftButton.wasPressedThisFrame) return;
+            Vector2 pointer = mouse.position.ReadValue();
             // 지휘 패널 같은 UI를 눌렀으면 뒤에 있는 3D 보드까지 클릭되지 않게 한다
-            var eventSystem = UnityEngine.EventSystems.EventSystem.current;
-            if (eventSystem != null && eventSystem.IsPointerOverGameObject()) return;
+            if (IsPointerOverUI(pointer)) return;
             var cam = Camera.main;
             if (cam == null) return;
 
-            var ray = cam.ScreenPointToRay(mouse.position.ReadValue());
+            var ray = cam.ScreenPointToRay(pointer);
             RaycastHit hit;
             if (Physics.Raycast(ray, out hit, 20f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             {
                 var cell = hit.collider.GetComponentInParent<BoardCell>();   // 모델은 콜라이더가 자식에 있을 수 있음
                 if (cell != null && cell.Owner == boardView) HandleSquareClicked(cell.X, cell.Y);
             }
+        }
+
+        static readonly List<UnityEngine.EventSystems.RaycastResult> uiHits = new List<UnityEngine.EventSystems.RaycastResult>();
+
+        // IsPointerOverGameObject()는 EventSystem이 마지막으로 처리한 프레임의 값이라, 이 Update가 먼저 돌면
+        // 방금 UI 위로 옮긴 포인터를 놓친다. 그래서 지금 위치로 UI 레이캐스트를 직접 한다.
+        static bool IsPointerOverUI(Vector2 position)
+        {
+            var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+            if (eventSystem == null) return false;
+            var data = new UnityEngine.EventSystems.PointerEventData(eventSystem) { position = position };
+            uiHits.Clear();
+            eventSystem.RaycastAll(data, uiHits);
+            foreach (var hit in uiHits)
+            {
+                // 3D 물체용 레이캐스터의 결과는 UI가 아니다
+                if (hit.module is UnityEngine.EventSystems.PhysicsRaycaster) continue;
+                return true;
+            }
+            return false;
         }
 #endif
 

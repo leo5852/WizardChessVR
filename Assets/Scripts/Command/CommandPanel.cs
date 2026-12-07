@@ -371,7 +371,8 @@ namespace WizardChess.Command
 
         void OnResignClicked()
         {
-            if (resignArmedUntil > 0f)
+            // 만료 처리는 패널이 열린 동안의 Update에만 있으므로 여기서 기한을 직접 본다
+            if (resignArmedUntil > 0f && Time.unscaledTime <= resignArmedUntil)
             {
                 resignArmedUntil = -1f;
                 mode.Flow.Resign();
@@ -419,6 +420,7 @@ namespace WizardChess.Command
 
             var bg = NewRounded("Background", rootRect, panelColor, PanelRadius);
             Stretch(bg.rectTransform);
+            bg.raycastTarget = true;   // 패널 어디를 눌러도 뒤의 3D 보드나 물체까지 클릭이 새지 않게
 
             BuildLeftColumn(rootRect);
             BuildBoard(rootRect);

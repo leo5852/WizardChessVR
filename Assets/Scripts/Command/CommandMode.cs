@@ -27,6 +27,7 @@ namespace WizardChess.Command
         int selectedX = -1, selectedY = -1;
         Move? pendingMove;
         Move? lastMove;
+        Move? decidedMove;   // 정해졌지만 아직 보드에 반영되지 않은 수 (연출 중 기권하면 버려진다)
 
         /// <summary>선택·대기 수·판 상태가 바뀌었다. 화면은 이걸 받고 다시 그린다.</summary>
         public event Action Changed;
@@ -64,7 +65,7 @@ namespace WizardChess.Command
             gameFlow.OnGameStarted += HandleGameStarted;
             gameFlow.OnMoveDecided += HandleMoveDecided;
             gameFlow.OnTurnStart += HandleTurnStart;
-            gameFlow.OnBoardChanged += RaiseChanged;
+            gameFlow.OnBoardChanged += HandleBoardChanged;
             gameFlow.OnGameOver += HandleGameOver;
         }
 
@@ -76,7 +77,7 @@ namespace WizardChess.Command
             gameFlow.OnGameStarted -= HandleGameStarted;
             gameFlow.OnMoveDecided -= HandleMoveDecided;
             gameFlow.OnTurnStart -= HandleTurnStart;
-            gameFlow.OnBoardChanged -= RaiseChanged;
+            gameFlow.OnBoardChanged -= HandleBoardChanged;
             gameFlow.OnGameOver -= HandleGameOver;
         }
 
@@ -212,14 +213,26 @@ namespace WizardChess.Command
         void HandleGameStarted()
         {
             lastMove = null;
+            decidedMove = null;
             ClearLocal();
             RaiseChanged();
         }
 
+        // OnMoveDecided는 연출과 board.MakeMove 전에 온다. 그 사이 기권하면 수가 취소되므로 아직 마지막 수로 삼지 않는다.
         void HandleMoveDecided(Move move)
         {
-            lastMove = move;
+            decidedMove = move;
             ClearLocal();
+            RaiseChanged();
+        }
+
+        void HandleBoardChanged()
+        {
+            if (decidedMove.HasValue)
+            {
+                lastMove = decidedMove;
+                decidedMove = null;
+            }
             RaiseChanged();
         }
 
@@ -227,6 +240,8 @@ namespace WizardChess.Command
 
         void HandleGameOver(GameResult result)
         {
+            // 보통 끝난 판은 OnBoardChanged가 먼저 와서 이미 확정됐다. 남아 있으면 연출 중 기권으로 취소된 수다.
+            decidedMove = null;
             ClearLocal();
             RaiseChanged();
         }
