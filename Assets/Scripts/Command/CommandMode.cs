@@ -13,7 +13,7 @@ namespace WizardChess.Command
     /// 승진 칸을 고르면 먼저 승진 기물 고르기 단계(IsChoosingPromotion)가 끼고, ChoosePromotion()으로 대기 수가 된다.</para>
     /// <para>기물 선택은 BoardInputAdapter의 선택을 그대로 쓴다. 그래서 3D 보드에서 고른 기물도 패널에 보이고,
     /// 패널에서 고른 기물도 3D 보드에 하이라이트된다. 3D 보드에서 목적지를 누르면 기존처럼 바로 둔다.</para>
-    /// <para>음성 영창은 나중에 Confirm() / Cancel() / ChoosePromotion()만 부르면 된다.</para>
+    /// <para>음성은 VoiceCommand가 받아쓴 문장을 Confirm() / Cancel() / ChoosePromotion()으로 바꿔 부른다.</para>
     /// </remarks>
     public class CommandMode : MonoBehaviour
     {
