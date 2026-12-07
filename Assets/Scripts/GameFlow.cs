@@ -92,6 +92,8 @@ namespace WizardChess
         public GameEndReason EndReason => endReason;
         /// <summary>현재 수 번호(백이 둘 때 늘어남, 1부터). 결과 화면의 "둔 수"에 쓴다.</summary>
         public int FullmoveNumber => board.FullmoveNumber;
+        /// <summary>판이 시작됐는지. startGameOnPlay를 끄면 StartNewGame 전까지 false.</summary>
+        public bool IsGameStarted => gameStarted;
         /// <summary>지금 플레이어가 수를 낼 수 있으면 true</summary>
         public bool IsPlayerTurn => gameStarted && !busy && !gameOver && board.SideToMove == playerColor;
 

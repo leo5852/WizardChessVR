@@ -7,7 +7,8 @@ namespace WizardChess.EditorTools
     /// 상단 메뉴 WizardChess > 디버그. GameFlow·BoardView 컴포넌트의 "디버그/..." 메뉴와 같은 기능을
     /// 씬에서 컴포넌트를 찾아 부른다. Play 중에만 켜진다.
     /// </summary>
-    /// <remarks>FEN과 UCI 수는 GameFlow 인스펙터의 Debug Fen / Debug Move Uci 값을 쓴다.</remarks>
+    /// <remarks>FEN과 UCI 수는 GameFlow 인스펙터의 Debug Fen / Debug Move Uci 값을 쓴다.
+    /// 지휘 패널 항목은 CommandPanel 인스펙터의 Debug Moves 값을 쓴다.</remarks>
     static class WizardChessDebugMenu
     {
         const string Root = "WizardChess/디버그/";
@@ -38,7 +39,43 @@ namespace WizardChess.EditorTools
             else Debug.LogWarning("[WizardChess 디버그] 씬에서 BoardView를 찾지 못했어요");
         }
 
+        // ── 지휘 패널 ──
+
+        [MenuItem(Root + "지휘 패널/열기·닫기", false, 80)]
+        static void PanelToggle() { Panel()?.Toggle(); PanelLog(); }
+
+        [MenuItem(Root + "지휘 패널/다음 디버그 수 고르기", false, 81)]
+        static void PanelPick() { Panel()?.DebugPickNextMove(); }
+
+        [MenuItem(Root + "지휘 패널/확정", false, 82)]
+        static void PanelConfirm() { Panel()?.DebugConfirm(); }
+
+        [MenuItem(Root + "지휘 패널/취소", false, 83)]
+        static void PanelCancel()
+        {
+            var panel = Panel();
+            if (panel == null) return;
+            panel.GetComponent<Command.CommandMode>().Cancel();
+            PanelLog();
+        }
+
+        [MenuItem(Root + "지휘 패널/기권 버튼", false, 84)]
+        static void PanelResign() { Panel()?.DebugPressResign(); }
+
+        [MenuItem(Root + "지휘 패널/상태 출력", false, 85)]
+        static void PanelLog()
+        {
+            var panel = Panel();
+            if (panel != null) Debug.Log("[WizardChess 디버그] 패널: " + panel.DebugDescribe());
+        }
+
         // 모든 항목은 Play 중에만 누를 수 있다
+        [MenuItem(Root + "지휘 패널/열기·닫기", true)]
+        [MenuItem(Root + "지휘 패널/다음 디버그 수 고르기", true)]
+        [MenuItem(Root + "지휘 패널/확정", true)]
+        [MenuItem(Root + "지휘 패널/취소", true)]
+        [MenuItem(Root + "지휘 패널/기권 버튼", true)]
+        [MenuItem(Root + "지휘 패널/상태 출력", true)]
         [MenuItem(Root + "기권", true)]
         [MenuItem(Root + "재대결 (백)", true)]
         [MenuItem(Root + "재대결 (흑)", true)]
@@ -47,6 +84,13 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "상태 출력", true)]
         [MenuItem(Root + "기물 수 출력", true)]
         static bool IsPlaying() { return Application.isPlaying; }
+
+        static Command.CommandPanel Panel()
+        {
+            var panel = Object.FindAnyObjectByType<Command.CommandPanel>();
+            if (panel == null) Debug.LogWarning("[WizardChess 디버그] 씬에서 CommandPanel을 찾지 못했어요");
+            return panel;
+        }
 
         static GameFlow Flow()
         {

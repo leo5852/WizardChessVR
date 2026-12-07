@@ -246,6 +246,100 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1 &377645366
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 377645369}
+  - component: {fileID: 377645368}
+  - component: {fileID: 377645367}
+  m_Layer: 0
+  m_Name: CommandPanel
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &377645367
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 377645366}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd795d67c96294c7caf03acdc507b6f1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Command.CommandPanel
+  font: {fileID: 11400000, guid: 78632b2c116b2bc42900fe134326f696, type: 2}
+  whiteIcons:
+    King: {fileID: 0}
+    Queen: {fileID: 0}
+    Rook: {fileID: 0}
+    Bishop: {fileID: 0}
+    Knight: {fileID: 0}
+    Pawn: {fileID: 0}
+  blackIcons:
+    King: {fileID: 0}
+    Queen: {fileID: 0}
+    Rook: {fileID: 0}
+    Bishop: {fileID: 0}
+    Knight: {fileID: 0}
+    Pawn: {fileID: 0}
+  showOnStart: 0
+  distance: 0.85
+  heightOffset: -0.2
+  tiltDegrees: 15
+  metersPerPixel: 0.0008
+  curveRadius: 1.1
+  alwaysOnTop: 1
+  panelColor: {r: 0.12, g: 0.1, b: 0.09, a: 0.94}
+  cardColor: {r: 1, g: 1, b: 1, a: 0.06}
+  lightSquareColor: {r: 0.93, g: 0.87, b: 0.73, a: 1}
+  darkSquareColor: {r: 0.55, g: 0.38, b: 0.24, a: 1}
+  lastMoveColor: {r: 0.85, g: 0.8, b: 0.35, a: 1}
+  selectedColor: {r: 1, g: 0.82, b: 0.2, a: 1}
+  targetColor: {r: 0.25, g: 0.65, b: 0.3, a: 1}
+  pendingColor: {r: 0.35, g: 0.7, b: 1, a: 1}
+  checkColor: {r: 0.9, g: 0.3, b: 0.3, a: 1}
+  whitePieceColor: {r: 0.97, g: 0.95, b: 0.9, a: 1}
+  blackPieceColor: {r: 0.13, g: 0.13, b: 0.16, a: 1}
+  debugMoves: e2e4 d2d4 g1f3 b1c3 f1c4 e7e5 d7d5 g8f6 b8c6 f8c5
+--- !u!114 &377645368
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 377645366}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a4b33c7ba991644bba2a95ced50a4a7e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Command.CommandMode
+  gameFlow: {fileID: 0}
+  input: {fileID: 0}
+  boardView: {fileID: 0}
+--- !u!4 &377645369
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 377645366}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &441087506
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -779,6 +873,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WizardChess.AI.StockfishAI
   windowsEnginePath: Engines/Windows/stockfish.exe
+  macEnginePath: Engines/macOS/stockfish-macos-universal
   searchDepth: 8
   skillLevel: 5
 --- !u!114 &1664131318
@@ -838,8 +933,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WizardChess.GameFlow
   playerColor: 0
+  startGameOnPlay: 1
   ai: {fileID: 1664131317}
   aiThinkDelay: 0.3
+  debugFen: 8/8/4k3/8/8/3K4/8/6N1 w - - 0 1
+  debugMoveUci: e2e4
 --- !u!114 &1664131320
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -956,3 +1054,4 @@ SceneRoots:
   - {fileID: 1249617921}
   - {fileID: 1664131316}
   - {fileID: 914358538}
+  - {fileID: 377645369}
