@@ -396,11 +396,11 @@ namespace WizardChess.Command
             // 지난 결과는 같은 대사를 읽던 중이었거나 읽을 대사가 없을 때만 보여 준다 (새 수 밑에 지난 "확정"이 남지 않게)
             else if (voice.HasHeard && (expected.Length == 0 || voice.LastLine == expected))
             {
-                string color = voice.LastResult == VoiceResult.Confirmed || voice.LastResult == VoiceResult.Cancelled ? "#9FD8FF" : "#FFB36E";
+                string color = voice.LastResult == VoiceResult.Confirmed ? "#9FD8FF" : "#FFB36E";
                 status = "<size=80%>\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color></size>";
             }
             else if (expected.Length > 0)
-                status = "<size=80%>왼손 Y 누른 채 읽기 · \"Cancel\" 취소</size>";
+                status = "<size=80%>왼손 Y 누른 채 읽기</size>";
             else
                 status = "<size=85%>수를 고르면 읽을 대사가 나와요\n왼손 Y 누른 채 읽기</size>";
 

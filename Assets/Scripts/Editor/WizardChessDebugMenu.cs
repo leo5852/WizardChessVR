@@ -102,8 +102,8 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기", false, 100)]
         static void VoiceReadLine() { Voice()?.DebugReadLine(); }
 
-        [MenuItem(Root + "지휘 패널/음성 흉내/Cancel", false, 101)]
-        static void VoiceCancel() { Voice()?.DebugSend("Cancel"); }
+        [MenuItem(Root + "지휘 패널/음성 흉내/Cancel (Castle을 잘못 들음)", false, 101)]
+        static void VoiceCancelMisheard() { Voice()?.DebugSend("Cancel"); }
 
         [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기 (Knight!)", false, 102)]
         static void VoiceReadLineKnight() { Voice()?.DebugReadLine(Core.PieceType.Knight); }
@@ -132,7 +132,7 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/기권 버튼", true)]
         [MenuItem(Root + "지휘 패널/상태 출력", true)]
         [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기", true)]
-        [MenuItem(Root + "지휘 패널/음성 흉내/Cancel", true)]
+        [MenuItem(Root + "지휘 패널/음성 흉내/Cancel (Castle을 잘못 들음)", true)]
         [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기 (Knight!)", true)]
         [MenuItem(Root + "지휘 패널/음성 흉내/들은 말 보내기 (Debug Phrase)", true)]
         [MenuItem(Root + "지휘 패널/마이크/듣기 시작", true)]

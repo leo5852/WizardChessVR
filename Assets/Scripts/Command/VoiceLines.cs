@@ -227,18 +227,6 @@ namespace WizardChess.Command
             return PieceType.None;
         }
 
-        static readonly HashSet<string> CancelWords = new HashSet<string>
-        {
-            "cancel", "canceled", "cancelled", "cancels", "council", "counsel", "stop", "undo", "nope",
-        };
-
-        /// <summary>취소 낱말("Cancel", "Stop", "Undo")이 들어 있는지</summary>
-        public static bool IsCancel(string heard)
-        {
-            foreach (string t in Tokens(heard)) if (CancelWords.Contains(t)) return true;
-            return false;
-        }
-
         // 발음이 비슷해 잘못 받아쓰기 쉬운 낱말 → 대사의 낱말
         static readonly Dictionary<string, string> Words = new Dictionary<string, string>
         {
@@ -254,6 +242,9 @@ namespace WizardChess.Command
             { "castles", "castle" }, { "castled", "castle" }, { "castle's", "castle" }, { "castling", "castle" },
             { "cassel", "castle" }, { "castel", "castle" }, { "castile", "castle" }, { "kassel", "castle" }, { "cassle", "castle" },
             { "kastle", "castle" }, { "castell", "castle" }, { "castel's", "castle" }, { "casl", "castle" }, { "kasl", "castle" }, { "hassle", "castle" },
+            // "Castle!"을 Cancel로 자주 받아쓴다. 음성 취소는 없앴으니 castle로 본다
+            { "cancel", "castle" }, { "cancels", "castle" }, { "canceled", "castle" }, { "cancelled", "castle" },
+            { "council", "castle" }, { "counsel", "castle" }, { "castro", "castle" }, { "parcel", "castle" },
             { "sides", "side" }, { "site", "side" }, { "sight", "side" },
         };
 
