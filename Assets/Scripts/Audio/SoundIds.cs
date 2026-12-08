@@ -17,8 +17,10 @@ namespace WizardChess.Audio
 
         // 체스
         public const string Move = "CH-01";
+        /// <summary>착지. 나이트나 캐슬링 중인 룩이 점프해서 이동할 때만</summary>
         public const string Land = "CH-02";
         /// <summary>체크. 하늘 음성 "Check."와 같이 나온다</summary>
+        /// <remarks>원본이 작아서 리미터로 키운 "Drum Hit 2 (Loud).wav"를 쓴다</remarks>
         public const string Check = "CH-03";
         public const string Castle = "CH-04";
         public const string Promotion = "CH-05";
@@ -34,7 +36,10 @@ namespace WizardChess.Audio
         public const string Denied = "CH-10";
 
         // 전투·이동 (연출 쪽에서 붙인다)
-        public const string Blink = "FX-01";
+        /// <summary>블링크 진입, 어두워질 때 (탑승 교체, 캐슬링 때도 사용). Soft Whoosh 01</summary>
+        public const string BlinkIn = "FX-01-IN";
+        /// <summary>블링크 탈출, 밝아질 때. Soft Whoosh 02</summary>
+        public const string BlinkOut = "FX-01-OUT";
         public const string Swing = "FX-02";
         public const string Shatter = "FX-03";
         public const string BowDraw = "FX-04";

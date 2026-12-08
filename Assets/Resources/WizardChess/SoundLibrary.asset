@@ -39,8 +39,8 @@ MonoBehaviour:
     volume: 1
     spatial: 1
   - id: CH-03
-    note: "체크 - Drum Hit"
-    clip: {fileID: 8300000, guid: d3b5a893ea590423e963dc4dccf0c38a, type: 3}
+    note: "체크 - Drum Hit 2 (Loud): 원본이 작아 리미터로 +10dB"
+    clip: {fileID: 8300000, guid: 220c59661d36949c289f7226ec7cdf9f, type: 3}
     volume: 1
     spatial: 0
   - id: CH-04
@@ -78,9 +78,14 @@ MonoBehaviour:
     clip: {fileID: 8300000, guid: b79f524b2a4fe4bf2903d479e6c5c314, type: 3}
     volume: 1
     spatial: 0
-  - id: FX-01
-    note: "블링크 (탑승 교체, 캐슬링 때도 사용) - Soft Whoosh"
+  - id: FX-01-IN
+    note: "블링크 진입 (어두워짐, 탑승 교체·캐슬링) - Soft Whoosh 01"
     clip: {fileID: 8300000, guid: 9e4f672dbc9f44e35bd908152db34f55, type: 3}
+    volume: 1
+    spatial: 0
+  - id: FX-01-OUT
+    note: "블링크 탈출 (밝아짐) - Soft Whoosh 02"
+    clip: {fileID: 8300000, guid: da5754ad7253245d6ba48ac4f95543b7, type: 3}
     volume: 1
     spatial: 0
   - id: FX-02
