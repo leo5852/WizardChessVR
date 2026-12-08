@@ -153,7 +153,11 @@ namespace WizardChess.Command
                 StopCoroutine(pendingStop);
                 pendingStop = null;
                 // 떼고 꼬리를 듣는 사이 다시 눌렀으면 이어서 듣는다. 그 요청이 이미 끝났으면 아래에서 새로 듣는다
-                if (current != null && voice.Active) return;
+                if (current != null && voice.Active)
+                {
+                    current.Released = false;   // 다시 누르고 있으니 이번에 뗄 때까지 기다린다
+                    return;
+                }
             }
             if (voice.Active) return;   // 이미 듣는 중
             if (current != null)
