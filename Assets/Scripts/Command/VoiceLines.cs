@@ -88,8 +88,47 @@ namespace WizardChess.Command
             int dist = SubstringDistance(target, text);
             float score = 1f - (float)dist / target.Length;
             if (!SquareHeard(want, got)) score -= SquarePenalty;
+            if (!PieceHeard(want, got)) score -= PiecePenalty;
             return Math.Max(0f, score);
         }
+
+        /// <summary>대사의 기물을 못 들었거나 다른 기물을 들었을 때 깎는 점수. 이것만으로도 기준 아래로 떨어진다</summary>
+        public const float PiecePenalty = 0.5f;
+
+        static readonly HashSet<string> PieceTokens = new HashSet<string> { "king", "queen", "rook", "bishop", "knight", "pawn" };
+
+        // 대사가 기물로 시작하면 받아쓴 문장에서 칸 앞에 들린 마지막 기물이 그 기물인지.
+        // 칸 뒤의 기물은 승진 기물("Pawn to B8. Knight!")이라 보지 않는다. 캐슬링처럼 기물이 없으면 true
+        static bool PieceHeard(List<string> want, List<string> got)
+        {
+            if (want.Count == 0 || !PieceTokens.Contains(want[0])) return true;
+            int end = SquareIndex(want, got);
+            if (end < 0) end = got.Count;
+            string piece = null;
+            for (int i = 0; i < end; i++)
+            {
+                if (!PieceTokens.Contains(got[i])) continue;
+                piece = got[i];
+                if (end == got.Count) break;   // 칸을 못 찾았으면 처음 들린 기물로 본다
+            }
+            return piece == want[0];
+        }
+
+        // 대사의 칸(파일 글자 + 랭크 숫자)이 받아쓴 문장에서 시작하는 자리. 없으면 -1
+        static int SquareIndex(List<string> want, List<string> got)
+        {
+            for (int i = 0; i + 1 < want.Count; i++)
+            {
+                if (!IsSquareAt(want, i)) continue;
+                for (int j = 0; j + 1 < got.Count; j++)
+                    if (got[j] == want[i] && got[j + 1] == want[i + 1]) return j;
+                return -1;
+            }
+            return -1;
+        }
+
+        static bool IsSquareAt(List<string> t, int i) =>
+            t[i].Length == 1 && t[i][0] >= 'a' && t[i][0] <= 'h' && t[i + 1].Length == 1 && char.IsDigit(t[i + 1][0]);
 
         /// <summary>도착 칸을 못 들었을 때 깎는 점수</summary>
         public const float SquarePenalty = 0.25f;

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Concurrent;
 using Meta.WitAi.Configuration;
+using Meta.Voice;
 using Meta.WitAi.Data.Configuration;
+using Meta.WitAi.Requests;
 using Oculus.Voice;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -34,15 +36,20 @@ namespace WizardChess.Command
         AppVoiceExperience voice;
         string notReadyMessage = "";   // 음성 인식을 켜지 못한 이유 (패널에 보여줌)
         InputAction talkAction;
-        bool handledThisPress;   // 한 번 누를 때 받아쓰기를 한 번만 처리 (중복 확정 방지)
-        // Wit는 한 번 말한 것을 "Knight to" / "F3"처럼 여러 조각의 확정본으로 보낼 수 있다. 요청이 끝날 때 모아서 처리한다.
-        readonly System.Text.StringBuilder heard = new System.Text.StringBuilder();
+        // 누를 때마다 하나 만든다. SDK 알림은 그 요청의 이벤트로만 받고, 지금 Press가 아니면 버린다
+        // (버린 요청이 늦게 돌려준 받아쓰기·완료가 새 요청에 섞이지 않게)
+        sealed class Press
+        {
+            public VoiceServiceRequest Request;
+            // Wit는 한 번 말한 것을 "Knight to" / "F3"처럼 여러 조각의 확정본으로 보낼 수 있다. 요청이 끝날 때 모아서 처리한다.
+            public readonly System.Text.StringBuilder Heard = new System.Text.StringBuilder();
+            public float StoppedAt = float.MaxValue;   // 듣기를 끝낸 시각 (결과가 끝내 오지 않을 때 풀어 주려고)
+            public bool Completed;   // SDK가 끝났다고 알렸다
+            public bool Done;        // 처리를 마쳐 더는 조각을 받지 않는다
+        }
+        Press current;   // 결과를 처리할 때까지 남아 있다. 그동안은 새로 듣지 않는다
         Coroutine pendingStop;   // 버튼을 뗀 뒤 조금 더 듣고 끊기
-        Coroutine finishing;     // 요청이 끝난 뒤 모은 조각을 처리하기
-        // 듣기를 켠 뒤 그 요청의 결과를 처리할 때까지 true. 그동안은 새로 듣지 않는다 (앞 요청의 조각과 섞이지 않게)
-        bool busy;
-        float stoppedAt;   // 마지막으로 듣기를 끝낸 시각 (결과가 끝내 오지 않을 때 풀어 주려고)
-        /// <summary>듣기를 끝낸 뒤 이 시간(초)이 지나도 결과가 없으면 그 요청을 버리고 새로 듣는다</summary>
+        /// <summary>듣기를 끝낸 뒤 이 시간(초)이 지나도 결과가 없으면 그 요청을 취소하고 새로 듣는다</summary>
         const float ResultTimeoutSeconds = 10f;
         readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
 
@@ -94,14 +101,6 @@ namespace WizardChess.Command
             talkAction.started += OnTalkPressed;
             talkAction.canceled += OnTalkReleased;
             talkAction.Enable();
-            if (voice == null) return;
-            var events = voice.VoiceEvents;
-            events.OnStartListening.AddListener(OnStartListening);
-            events.OnStoppedListening.AddListener(OnStoppedListening);
-            events.OnPartialTranscription.AddListener(OnPartial);
-            events.OnFullTranscription.AddListener(OnFull);
-            events.OnError.AddListener(OnError);
-            events.OnRequestCompleted.AddListener(OnRequestCompleted);
         }
 
         void OnDisable()
@@ -109,29 +108,20 @@ namespace WizardChess.Command
             talkAction.started -= OnTalkPressed;
             talkAction.canceled -= OnTalkReleased;
             talkAction.Disable();
-            if (voice == null) return;
-            var events = voice.VoiceEvents;
-            events.OnStartListening.RemoveListener(OnStartListening);
-            events.OnStoppedListening.RemoveListener(OnStoppedListening);
-            events.OnPartialTranscription.RemoveListener(OnPartial);
-            events.OnFullTranscription.RemoveListener(OnFull);
-            events.OnError.RemoveListener(OnError);
-            events.OnRequestCompleted.RemoveListener(OnRequestCompleted);
-            if (voice.Active) voice.DeactivateAndAbortRequest();
-            ResetPress();
+            DiscardPress();
         }
 
-        // 꺼지면 듣던 요청을 버린다. 컴포넌트만 꺼도 코루틴은 계속 돌므로 직접 멈추고,
-        // 아직 처리하지 않은 SDK 알림도 버린다 (다시 켰을 때 지난 요청이 수를 확정하거나 새 듣기를 끊지 않게)
-        void ResetPress()
+        // 듣던 요청을 취소하고 버린다. 컴포넌트만 꺼도 코루틴은 계속 돌므로 직접 멈추고,
+        // 아직 처리하지 않은 알림도 버린다. 버린 요청의 늦은 알림은 Press가 달라 무시된다.
+        void DiscardPress()
         {
+            Press p = current;
+            current = null;
             StopAllCoroutines();
             pendingStop = null;
-            finishing = null;
             while (mainThread.TryDequeue(out _)) { }
-            busy = false;
-            handledThisPress = true;
-            heard.Clear();
+            if (p != null && p.Request != null && p.Request.IsActive) p.Request.Cancel("WitVoiceInput: 버림");
+            if (voice != null && voice.Active) voice.DeactivateAndAbortRequest();
             if (command != null && command.IsListening) command.SetListening(false);
         }
 
@@ -164,31 +154,46 @@ namespace WizardChess.Command
                 return;
             }
             if (voice.Active) return;   // 이미 듣는 중
-            if (busy)
+            if (current != null)
             {
                 // 앞 요청의 결과를 아직 처리하지 않았다. 새로 들으면 두 요청의 받아쓰기가 섞인다.
-                if (Time.realtimeSinceStartup - stoppedAt < ResultTimeoutSeconds)
+                if (Time.realtimeSinceStartup - current.StoppedAt < ResultTimeoutSeconds)
                 {
                     command.SetEngineMessage("앞에 한 말을 처리하는 중이에요. 잠깐 뒤에 다시 눌러 주세요");
                     return;
                 }
-                Debug.LogWarning("[WizardChess] 음성: 앞 요청의 결과가 오지 않아 버리고 새로 듣습니다");
-                ResetPress();
+                Debug.LogWarning("[WizardChess] 음성: 앞 요청의 결과가 오지 않아 취소하고 새로 듣습니다");
+                DiscardPress();
             }
-            handledThisPress = false;
-            heard.Clear();
+
+            var press = new Press();
+            var events = new VoiceServiceRequestEvents();
+            events.OnStartListening.AddListener(_ => OnMain(press, () => command.SetListening(true)));
+            events.OnStopListening.AddListener(_ => OnMain(press, () =>
+            {
+                press.StoppedAt = Mathf.Min(press.StoppedAt, Time.realtimeSinceStartup);   // SDK가 스스로 끊을 때도 (최대 길이, 조용함)
+                command.SetListening(false);
+            }));
+            // 중간 받아쓰기는 지금까지 확정된 조각 뒤에 붙여 보여준다
+            events.OnPartialTranscription.AddListener(text => OnMain(press, () => command.SetPartial(Join(press.Heard.ToString(), text))));
+            events.OnFullTranscription.AddListener(text => OnMain(press, () => OnFull(press, text)));
+            events.OnComplete.AddListener(request => OnMain(press, () => OnComplete(press, request)));
+
             // 소리 크기를 기다리지 않고 누른 순간부터 듣는다. 못 켜면 SDK가 이유를 콘솔에 남긴다.
-            if (voice.ActivateImmediately(new Meta.WitAi.Requests.VoiceServiceRequestEvents()) == null)
+            press.Request = voice.ActivateImmediately(events);
+            if (press.Request == null)
+            {
                 command.SetEngineMessage("음성을 시작하지 못했어요 (콘솔 확인)");
-            else
-                busy = true;
+                return;
+            }
+            current = press;
         }
 
         /// <summary>듣기 끝 (말하기 버튼을 뗀 것과 같다). 그때까지 들은 말을 보낸다</summary>
         public void StopTalking()
         {
             Debug.Log("[WizardChess] 음성: 듣기 끝");
-            if (voice == null || !voice.Active || pendingStop != null) return;
+            if (voice == null || current == null || !voice.Active || pendingStop != null) return;
             pendingStop = StartCoroutine(StopAfterTail());
         }
 
@@ -196,46 +201,59 @@ namespace WizardChess.Command
         {
             yield return new WaitForSecondsRealtime(releaseTailSeconds);
             pendingStop = null;
-            stoppedAt = Time.realtimeSinceStartup;
+            if (current != null) current.StoppedAt = Mathf.Min(current.StoppedAt, Time.realtimeSinceStartup);
             if (voice != null && voice.Active) voice.Deactivate();
         }
 
-        // ───────────────────────── SDK 이벤트 (메인 스레드로 넘겨 처리) ─────────────────────────
+        // ───────────────────────── SDK 이벤트 (요청별로 받아 메인 스레드에서 처리) ─────────────────────────
 
-        void OnStartListening() => mainThread.Enqueue(() => command.SetListening(true));
-        void OnStoppedListening() => mainThread.Enqueue(() =>
+        // 메인 스레드에서, 그 알림이 지금 요청의 것일 때만 처리한다
+        void OnMain(Press press, Action action) => mainThread.Enqueue(() =>
         {
-            stoppedAt = Time.realtimeSinceStartup;   // SDK가 스스로 끊을 때도 (최대 길이, 조용함)
-            command.SetListening(false);
+            if (press == current) action();
         });
-        // 중간 받아쓰기는 지금까지 확정된 조각 뒤에 붙여 보여준다
-        void OnPartial(string text) => mainThread.Enqueue(() => command.SetPartial(Join(heard.ToString(), text)));
 
-        void OnFull(string text) => mainThread.Enqueue(() =>
+        void OnFull(Press press, string text)
         {
             Debug.Log("[WizardChess] 음성 받아쓰기 조각: \"" + text + "\"");
-            if (handledThisPress || string.IsNullOrWhiteSpace(text)) return;
-            string joined = Join(heard.ToString(), text);
-            heard.Clear().Append(joined);
+            if (press.Done || string.IsNullOrWhiteSpace(text)) return;
+            string joined = Join(press.Heard.ToString(), text);
+            press.Heard.Clear().Append(joined);
             command.SetPartial(joined);
-        });
+        }
 
-        // 요청이 끝나면 모은 조각을 한 문장으로 처리한다. 마지막 조각이 완료보다 늦게 올 수 있어 잠깐 기다린다.
-        void OnRequestCompleted() => mainThread.Enqueue(() =>
+        // 요청이 끝나면(성공·실패·취소 모두) 한 번 온다
+        void OnComplete(Press press, VoiceServiceRequest request)
         {
-            if (busy && finishing == null) finishing = StartCoroutine(FinishPress());
-        });
+            if (press.Completed) return;
+            press.Completed = true;
+            if (request != null && request.State == VoiceRequestState.Failed)
+            {
+                string message = request.Results?.Message;
+                Debug.LogWarning("[WizardChess] 음성 인식 오류: " + message);
+                current = null;
+                command.SetListening(false);
+                command.SetEngineMessage("음성 오류: " + (string.IsNullOrEmpty(message) ? "알 수 없음" : message));
+                return;
+            }
+            if (request != null && request.State == VoiceRequestState.Canceled)
+            {
+                current = null;
+                command.SetListening(false);
+                return;
+            }
+            StartCoroutine(FinishPress(press));
+        }
 
-        System.Collections.IEnumerator FinishPress()
+        // 모은 조각을 한 문장으로 처리한다. 마지막 조각이 완료보다 늦게 올 수 있어 잠깐 기다린다.
+        System.Collections.IEnumerator FinishPress(Press press)
         {
-            yield return new WaitForSecondsRealtime(0.3f);
-            finishing = null;
-            busy = false;
+            yield return new WaitForSecondsRealtime(0.3f);   // 기다리는 동안 늦게 온 조각도 받는다
+            if (press != current) yield break;   // 그 사이 버려졌다
+            press.Done = true;
+            current = null;
             command.SetListening(false);
-            if (handledThisPress) yield break;
-            handledThisPress = true;
-            string phrase = heard.ToString();
-            heard.Clear();
+            string phrase = press.Heard.ToString();
             if (phrase.Length == 0) { command.SetEngineMessage("아무 말도 듣지 못했어요"); yield break; }
             Debug.Log("[WizardChess] 음성 받아쓰기: \"" + phrase + "\"");
             VoiceResult result = command.HandleTranscript(phrase);
@@ -249,17 +267,5 @@ namespace WizardChess.Command
             return a + " " + b;
         }
 
-        void OnError(string error, string message) => mainThread.Enqueue(() =>
-        {
-            Debug.LogWarning("[WizardChess] 음성 인식 오류: " + error + " / " + message);
-            // 오류 뒤에는 완료 알림이 오지 않을 수 있다. 이 요청은 버리고 다시 누를 수 있게 한다
-            if (pendingStop != null) { StopCoroutine(pendingStop); pendingStop = null; }
-            if (finishing != null) { StopCoroutine(finishing); finishing = null; }
-            busy = false;
-            handledThisPress = true;
-            heard.Clear();
-            command.SetListening(false);
-            command.SetEngineMessage("음성 오류: " + (string.IsNullOrEmpty(message) ? error : message));
-        });
     }
 }
