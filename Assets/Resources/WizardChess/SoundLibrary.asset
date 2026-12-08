@@ -1,0 +1,125 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c489311370c643b3979816a2c59aa745, type: 3}
+  m_Name: SoundLibrary
+  m_EditorClassIdentifier: 
+  entries:
+  - id: LB
+    note: "대기 공간 BGM (타이틀·대국 설정·결과), 루프 - The Wizard's Hideaway"
+    clip: {fileID: 0}
+    volume: 0.8
+    spatial: 0
+  - id: GM
+    note: "대국 중 BGM, 루프, 영창 듣는 동안 작게 - Cello"
+    clip: {fileID: 0}
+    volume: 0.8
+    spatial: 0
+  - id: UI-01
+    note: "버튼 클릭 (메뉴, 지휘 패널, 확인) - Click Button UI"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: CH-01
+    note: "이동 (미끄러지기) - Big Metal Object Slide"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: CH-02
+    note: "이동 (나이트, 캐슬링 룩 - 착지) - Monster Footstep 12643"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: CH-03
+    note: "체크 - Drum Hit"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: CH-04
+    note: "캐슬링 - Castle Door Close"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: CH-05
+    note: "프로모션 - Stunning Magic"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: CH-06
+    note: "대국 시작 - Big Echoey Drum Impact 2"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: CH-07
+    note: "체크메이트 (튜토리얼 끝에도 사용) - Win Organ"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: CH-08
+    note: "기권 - Losing Majestic Fanfare"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: CH-09
+    note: "무승부 - Finale Drum Hit"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: CH-10
+    note: "불가 (못 가는 칸, 영창 실패) - Access Denied"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: FX-01
+    note: "블링크 (탑승 교체, 캐슬링 때도 사용) - Soft Whoosh"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: FX-02
+    note: "무기 휘두르기 - WEAPONS SICKLE Hit 02"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: FX-03
+    note: "기물 깨짐 - Epic Stone Wall Break Debris"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: FX-04
+    note: "활 시위 당기기 (룩) - Bow Draw 1"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: FX-05
+    note: "화살 발사 (룩) - BOW ARROW FlyBy"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: FX-06
+    note: "걷기 (탑승 기물로 걸을 때) - Monster Footstep"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1
+  - id: VO-01
+    note: "영창 듣기 시작 (다시 듣기에도 사용) - Magic Ding"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: VO-02
+    note: "영창 성공 - Ethereal Holy Choral Choir Swell"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 0
+  - id: AI-01
+    note: "AI 생각 (적 킹 위 마법진) - Dark Aura Magic"
+    clip: {fileID: 0}
+    volume: 1
+    spatial: 1

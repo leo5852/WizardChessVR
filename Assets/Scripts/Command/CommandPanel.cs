@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
+using WizardChess.Audio;
 using WizardChess.Core;
 using WizardChess.UI;
 
@@ -605,6 +606,8 @@ namespace WizardChess.Command
                     v.Square.raycastTarget = true;
 
                     var button = v.Square.gameObject.AddComponent<Button>();
+
+                    button.onClick.AddListener(Sound.Click);
                     button.targetGraphic = v.Square;
                     var colors = button.colors;
                     colors.highlightedColor = new Color(0.85f, 0.85f, 0.85f);
@@ -672,6 +675,7 @@ namespace WizardChess.Command
             Stretch(dim.rectTransform);
             dim.raycastTarget = true;
             var dimButton = dim.gameObject.AddComponent<Button>();
+            dimButton.onClick.AddListener(Sound.Click);
             dimButton.transition = Selectable.Transition.None;
             dimButton.navigation = new Navigation { mode = Navigation.Mode.None };
             dimButton.onClick.AddListener(() => mode.CancelPromotion());
@@ -695,6 +699,8 @@ namespace WizardChess.Command
                 v.Square.raycastTarget = true;
 
                 var button = v.Square.gameObject.AddComponent<Button>();
+
+                button.onClick.AddListener(Sound.Click);
                 button.targetGraphic = v.Square;
                 var colors = button.colors;
                 colors.normalColor = new Color(1f, 1f, 1f, 0f);
@@ -776,6 +782,7 @@ namespace WizardChess.Command
             var img = NewRounded(name, parent, color, ButtonRadius);
             img.raycastTarget = true;
             var button = img.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(Sound.Click);
             button.targetGraphic = img;
             var colors = button.colors;
             colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);

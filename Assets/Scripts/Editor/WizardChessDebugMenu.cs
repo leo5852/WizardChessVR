@@ -39,6 +39,31 @@ namespace WizardChess.EditorTools
             else Debug.LogWarning("[WizardChess 디버그] 씬에서 BoardView를 찾지 못했어요");
         }
 
+        // ── 소리 ── 판을 차려 두고 "룩 a1→a8 두기"를 누르면 장군 소리와 하늘 음성이 난다
+
+        const string CheckFen = "4k3/8/8/8/8/8/8/R3K3 w - - 0 1";       // Ra8+ (체크)
+        const string CheckmateFen = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"; // Ra8# (체크메이트)
+
+        [MenuItem(Root + "소리/체크 판 차리기", false, 70)]
+        static void CheckBoard() { Flow()?.StartNewGame(Core.PieceColor.White, CheckFen); }
+
+        [MenuItem(Root + "소리/체크메이트 판 차리기", false, 71)]
+        static void CheckmateBoard() { Flow()?.StartNewGame(Core.PieceColor.White, CheckmateFen); }
+
+        [MenuItem(Root + "소리/룩 a1→a8 두기", false, 72)]
+        static void RookToA8()
+        {
+            var flow = Flow();
+            if (flow == null) return;
+            foreach (Core.Move move in flow.GetLegalMoves())
+            {
+                if (move.ToUci() != "a1a8") continue;
+                Debug.Log("[WizardChess 디버그] a1a8 → " + (flow.TrySubmitPlayerMove(move) ? "제출됨" : "거부됨"));
+                return;
+            }
+            Debug.LogWarning("[WizardChess 디버그] a1a8을 둘 수 없어요. 먼저 판을 차리세요");
+        }
+
         // ── 지휘 패널 ──
 
         [MenuItem(Root + "지휘 패널/열기·닫기", false, 80)]
@@ -116,6 +141,9 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/승진 고르기/나이트", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/룩", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/비숍", true)]
+        [MenuItem(Root + "소리/체크 판 차리기", true)]
+        [MenuItem(Root + "소리/체크메이트 판 차리기", true)]
+        [MenuItem(Root + "소리/룩 a1→a8 두기", true)]
         [MenuItem(Root + "기권", true)]
         [MenuItem(Root + "재대결 (백)", true)]
         [MenuItem(Root + "재대결 (흑)", true)]

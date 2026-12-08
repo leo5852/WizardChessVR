@@ -35,6 +35,8 @@ namespace WizardChess.Command
         public event Action Changed;
         /// <summary>대기 수가 확정되어 GameFlow에 제출됐다.</summary>
         public event Action<Move> Confirmed;
+        /// <summary>고른 기물이 갈 수 없는 칸을 눌렀다 (선택은 풀린다)</summary>
+        public event Action Denied;
 
         public GameFlow Flow => gameFlow;
         public bool HasSelection => selectedX >= 0;
@@ -127,7 +129,9 @@ namespace WizardChess.Command
             }
             else
             {
+                bool hadSelection = HasSelection;
                 Cancel();
+                if (hadSelection) Denied?.Invoke();   // 고른 기물이 갈 수 없는 칸을 눌렀다
             }
         }
 

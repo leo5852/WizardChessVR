@@ -52,6 +52,11 @@ namespace WizardChess.Command
         public bool HasHeard { get; private set; }
         /// <summary>마지막 문장을 들을 때 읽어야 했던 대사. 화면이 지난 결과를 지금 대사 밑에 보여도 되는지 가린다</summary>
         public string LastLine { get; private set; } = "";
+        /// <summary>
+        /// 영창으로 수를 확정하는 중이면 true. 확정하는 동안 GameFlow.OnMoveDecided가 불리므로,
+        /// 그 안에서 이 값을 보면 "플레이어가 말로 둔 수"인지 알 수 있다 (하늘 음성이 그 수를 따라 읽는다)
+        /// </summary>
+        public bool IsConfirmingBySpeech { get; private set; }
         /// <summary>마이크로 듣는 중인지</summary>
         public bool IsListening { get; private set; }
         /// <summary>듣는 중에 받아쓴 중간 문장</summary>
@@ -182,7 +187,9 @@ namespace WizardChess.Command
                     if (!mode.ChoosePromotion(piece)) return VoiceResult.NotNow;
                 }
             }
-            return mode.Confirm() ? VoiceResult.Confirmed : VoiceResult.NotNow;
+            IsConfirmingBySpeech = true;
+            try { return mode.Confirm() ? VoiceResult.Confirmed : VoiceResult.NotNow; }
+            finally { IsConfirmingBySpeech = false; }
         }
 
         /// <summary>결과를 사람이 읽는 짧은 말로</summary>

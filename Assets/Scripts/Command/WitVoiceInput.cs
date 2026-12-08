@@ -6,6 +6,7 @@ using Meta.WitAi.Data.Configuration;
 using Meta.WitAi.Requests;
 using Oculus.Voice;
 using UnityEngine;
+using WizardChess.Audio;
 using UnityEngine.InputSystem;
 
 namespace WizardChess.Command
@@ -276,9 +277,15 @@ namespace WizardChess.Command
                 // 듣는 동안 판이나 고른 수가 바뀌었다. 같은 대사가 다른 수일 수 있어 그 말은 쓰지 않는다
                 Debug.Log("[WizardChess] 음성: 듣는 동안 고른 수가 바뀌어 \"" + phrase + "\"를 버립니다");
                 command.SetEngineMessage("듣는 동안 고른 수가 바뀌었어요. 다시 읽어 주세요");
+                Sound.Play(SoundIds.Denied);
                 yield break;
             }
-            if (phrase.Length == 0) { command.SetEngineMessage("아무 말도 듣지 못했어요"); yield break; }
+            if (phrase.Length == 0)
+            {
+                command.SetEngineMessage("아무 말도 듣지 못했어요");
+                Sound.Play(SoundIds.Denied);
+                yield break;
+            }
             Debug.Log("[WizardChess] 음성 받아쓰기: \"" + phrase + "\"");
             VoiceResult result = command.HandleTranscript(phrase);
             Debug.Log("[WizardChess] 음성 결과: " + VoiceCommand.Describe(result) + " (닮음 " + command.LastScore.ToString("0.00") + ", 대사 \"" + command.LastLine + "\")");
