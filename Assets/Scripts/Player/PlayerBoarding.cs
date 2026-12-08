@@ -356,6 +356,7 @@ namespace WizardChess.Player
         IEnumerator BoardRoutine(int x, int y, bool keepTransitioningFlag)
         {
             IsTransitioning = true;
+            CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
             yield return fader.FadeOut(fadeOutTime);
 
             if (IsBoarded)
@@ -386,9 +387,19 @@ namespace WizardChess.Player
             if (gameFlow.IsPlayerTurn) CheckRefit();
         }
 
+        WizardChess.Command.CommandPanel commandPanel;
+
+        /// <summary>블링크·잃음 페이드가 시작될 때 지휘 패널을 닫는다 (기획 #3·#4·#5). 패널이 없는 씬이면 아무 일도 없다.</summary>
+        void CloseCommandPanel()
+        {
+            if (commandPanel == null) commandPanel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
+            if (commandPanel != null && commandPanel.IsOpen) commandPanel.Close();
+        }
+
         IEnumerator Blink(Action whileDark)
         {
             IsTransitioning = true;
+            CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
             yield return fader.FadeOut(fadeOutTime);
             whileDark();
             yield return new WaitForSeconds(darkHoldTime);
@@ -518,6 +529,7 @@ namespace WizardChess.Player
             yield return new WaitForSeconds(0.35f);             // 공격자가 다가오는 모습 (AI 턴 연출 #8에서 다듬음)
 
             IsTransitioning = true;
+            CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
             yield return fader.FadeOut(lostFadeTime);
             DestroyWeapon();
             hiddenPiece = null;   // 잡힌 기물은 BoardView가 지운다
