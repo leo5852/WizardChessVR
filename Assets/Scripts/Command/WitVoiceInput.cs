@@ -46,6 +46,7 @@ namespace WizardChess.Command
             public float StoppedAt = float.MaxValue;   // 듣기를 끝낸 시각 (결과가 끝내 오지 않을 때 풀어 주려고)
             public bool Completed;   // SDK가 끝났다고 알렸다
             public bool Done;        // 처리를 마쳐 더는 조각을 받지 않는다
+            public bool Released;    // 말하기 버튼을 뗐다. 떼기 전에는 SDK가 먼저 끝나도 처리하지 않는다 (떼면 확정)
             public string StateKey;  // 듣기 시작할 때의 판·선택 (VoiceCommand.StateKey). 결과가 왔을 때 달라졌으면 버린다
         }
         Press current;   // 결과를 처리할 때까지 남아 있다. 그동안은 새로 듣지 않는다
@@ -194,6 +195,7 @@ namespace WizardChess.Command
         public void StopTalking()
         {
             Debug.Log("[WizardChess] 음성: 듣기 끝");
+            if (current != null) current.Released = true;
             if (voice == null || current == null || !voice.Active || pendingStop != null) return;
             pendingStop = StartCoroutine(StopAfterTail());
         }
@@ -253,6 +255,14 @@ namespace WizardChess.Command
         {
             yield return new WaitForSecondsRealtime(0.3f);   // 기다리는 동안 늦게 온 조각도 받는다
             if (press != current) yield break;   // 그 사이 버려졌다
+            if (!press.Released)
+            {
+                // SDK가 조용함·최대 길이로 먼저 끝냈다. 버튼을 뗄 때까지 확정하지 않는다
+                command.SetEngineMessage("다 들었어요. 버튼을 떼면 처리해요");
+                while (press == current && !press.Released) yield return null;
+                if (press != current) yield break;
+                command.SetEngineMessage("");
+            }
             press.Done = true;
             current = null;
             command.SetListening(false);
