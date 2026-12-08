@@ -1,51 +1,75 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using WizardChess.Core;
 
 namespace WizardChess.Player
 {
     /// <summary>
-    /// 캡처 연출. GameFlow에 IMovePresenter로 등록되어, 연출이 끝날 때까지 턴이 넘어가지 않는다.
+    /// 캡처 연출 (기획 #5 "캡처 동작", #2 "수를 두는 방법과 캡처"). GameFlow에 IMovePresenter로 등록되어 연출이 끝날 때까지 턴이 넘어가지 않는다.
     /// </summary>
     /// <remarks>
-    /// <para><b>내가 탄 기물이 잡는 수</b>: 무기를 기물별 동작(찌르기/내려치기/베기/휘두르기)으로 휘두를 때까지 기다린 뒤 처치.
-    /// 캡처는 실패가 없는 규칙이라, 제한 시간이 지나면 자동으로 처치된다.</para>
-    /// <para><b>그 밖의 캡처</b>(AI의 캡처, 지휘로 둔 캡처, 폰의 캡처): 공격자가 도착하면 자동으로 쓰러뜨린다.</para>
-    /// <para><b>BoardView와 충돌하지 않는 방법</b>: 연출은 모두 동시에 시작되고, BoardView는 0.4초 이동 애니메이션이 끝나면
-    /// 잡힌 기물을 바로 지운다. 그래서 연출 시작 때 잡힌 기물을 숨기고 똑같이 생긴 대역을 세워서 그 대역으로 연출한다.
-    /// 원래 기물은 BoardView가 평소처럼 지우므로 BoardView 코드를 고칠 필요가 없다.</para>
+    /// <para><b>탑승 기물로 잡기</b>(걸어서): 그 자리에서 바로 동작 안내 → 휘두르기 → 부서짐.</para>
+    /// <para><b>다른 기물로 잡기</b>(지휘, 폰 제외): 그 기물로 갈아타며 잡힐 기물 정면 0.7m로 블링크 → 휘두르기 → 부서짐 → 도착 칸으로 블링크.
+    /// 이후 그 기물에 계속 탄다. 교체 횟수에 세지 않는다.</para>
+    /// <para><b>폰으로 잡기</b>(지휘): 폰이 자동으로 공격, 탑승은 그대로. 오른손 A로 건너뛸 수 있다.</para>
+    /// <para><b>상대의 캡처</b>: 자동 공격 연출. 내 탑승 기물이 잡힐 때는 PlayerBoarding이 페이드로 처리한다(기획 #8).</para>
+    /// <para>휘두르기는 실패가 없고 시간 제한도 없다. 약 5초가 지나면 가이드를 더 밝게 하고 안내를 다시 띄운다.
+    /// 동작 중에는 포인터를 끈다.</para>
+    /// <para><b>BoardView와 충돌하지 않는 방법</b>: 연출은 동시에 시작되고 BoardView는 0.4초 이동 뒤 잡힌 기물을 지운다.
+    /// 그래서 시작할 때 잡힌 기물을 끄고 똑같은 대역을 세워서 그 대역으로 연출한다.</para>
     /// </remarks>
     public class CaptureCinematic : MonoBehaviour, IMovePresenter
     {
         [SerializeField] PlayerBoarding boarding;
         [SerializeField] SwingGestureDetector gesture;
 
-        [Tooltip("자동 공격: 공격자가 도착하기까지 기다리는 시간 (BoardView 이동 시간과 맞춤)")]
-        [SerializeField] float attackDelay = 0.4f;
-        [Tooltip("휘두르기를 기다리는 최대 시간. 지나면 자동 처치")]
-        [SerializeField] float gestureTimeout = 8f;
-        [Tooltip("쓰러지는 연출 시간")]
-        [SerializeField] float knockDuration = 0.6f;
+        [Header("휘두르기")]
+        [Tooltip("지휘로 잡을 때 잡힐 기물이 정면 몇 m에 오게 블링크할지 (기획 #5: 약 0.7m)")]
+        [SerializeField] float commandStandDistance = 0.7f;
+        [Tooltip("걸어서 잡을 때 잡힐 기물이 이보다 가까우면(내 몸과 겹치면) 정면으로 살짝 밀어 둔다 (m)")]
+        [SerializeField] float minFrontDistance = 0.45f;
+        [Tooltip("이 시간(초)이 지나도 성공하지 않으면 가이드를 더 밝게 하고 안내를 다시 띄운다")]
+        [SerializeField] float reemphasizeAfter = 5f;
+        [Tooltip("성공 뒤 부서지는 모습을 보여 주는 시간 (초)")]
+        [SerializeField] float shatterHold = 1.2f;
+
+        [Header("자동 공격 (폰, 상대)")]
+        [Tooltip("공격하는 기물이 도착할 때까지 (BoardView 이동 시간과 맞춤)")]
+        [SerializeField] float attackArriveDelay = 0.4f;
+        [Tooltip("부서진 뒤 기다리는 시간. 폰 공격 전체 약 2초 (기획 #5)")]
+        [SerializeField] float autoAttackHold = 1.2f;
 
         GameFlow flow;
+        readonly CaptureGuide guide = new CaptureGuide();
+        InputAction skip;
 
         void Awake()
         {
             if (boarding == null) boarding = GetComponent<PlayerBoarding>();
             if (boarding == null) boarding = FindAnyObjectByType<PlayerBoarding>();
             if (gesture == null) gesture = GetComponent<SwingGestureDetector>();
+            skip = PlayerButtons.CreateA("CaptureSkip");
         }
 
         void OnEnable()
         {
+            skip.Enable();
             flow = boarding != null ? boarding.Flow : FindAnyObjectByType<GameFlow>();
             if (flow != null) flow.AddPresenter(this);
         }
 
         void OnDisable()
         {
+            skip.Disable();
+            guide.Hide();
             if (flow != null) flow.RemovePresenter(this);
         }
+
+        void OnDestroy() { skip.Dispose(); }
+
+        // ───────────────────────── 연출 ─────────────────────────
 
         public IEnumerator PresentMove(MoveInfo info)
         {
@@ -53,64 +77,156 @@ namespace WizardChess.Player
             BoardGeometry geo = boarding.Geometry;
             if (!geo.IsValid) yield break;
 
+            Move m = info.Move;
             bool wasBoarded = boarding.WasBoardedBeforeMove;
-            bool playerStrikes = wasBoarded && info.IsPlayerMove
-                                 && info.Move.FromX == boarding.PreMoveBoardedX && info.Move.FromY == boarding.PreMoveBoardedY;
-            bool playerIsVictim = wasBoarded
-                                  && info.CaptureX == boarding.PreMoveBoardedX && info.CaptureY == boarding.PreMoveBoardedY;
+            int bx = boarding.PreMoveBoardedX, by = boarding.PreMoveBoardedY;
 
-            // 내 탑승 기물이 잡힐 때는 부서지는 모습 대신 화면을 어둡게 넘긴다 (기획 #8, PlayerBoarding.LostRoutine)
-            if (playerIsVictim) yield break;
+            // 내 탑승 기물이 잡힐 때는 부서지는 모습 대신 화면을 어둡게 넘긴다 (PlayerBoarding.LostRoutine)
+            if (wasBoarded && info.CaptureX == bx && info.CaptureY == by) yield break;
 
-            // 연출 시작 시점(BoardView가 움직이기 전)에 잡힐 기물을 대역으로 바꿔 둔다
+            bool byBoarded = wasBoarded && info.IsPlayerMove && m.FromX == bx && m.FromY == by;
+            bool byCommand = wasBoarded && info.IsPlayerMove && !byBoarded && info.Mover.Type != PieceType.Pawn;
+
+            // BoardView가 움직이기 전에 오브젝트를 찾아 둔다
+            GameObject moverObject = geo.FindPieceObject(m.FromX, m.FromY);
             GameObject victim = MakeStandIn(geo.FindPieceObject(info.CaptureX, info.CaptureY));
             if (victim == null) yield break;
 
-            if (playerStrikes)
+            if (byBoarded)
             {
-                // 걸어서 적 칸에 서서 확인한 경우. 상대가 내 몸과 겹치지 않게 살짝 앞으로 밀어 둔다.
-                // TODO(3단계): 지휘로 잡기의 블링크 두 번, 기물별 동작·궤적 가이드, 시간 제한 없음
+                // 걸어서 잡기: 걸어간 그 자리에서 바로 이어진다
                 yield return null;
                 yield return WaitWhileTransitioning();
-                yield return StepAwayFromPlayer(victim, geo, info);
-                yield return WaitForSwing();
+                yield return EnsureInFront(victim);
+                yield return PlayerStrike(info.Mover.Type, victim);
+            }
+            else if (byCommand)
+            {
+                // 지휘로 잡기: ① 그 기물로 갈아타며 잡힐 기물 정면으로 블링크
+                yield return WaitWhileTransitioning();
+                Vector3 victimPos = Center(victim);
+                yield return boarding.BlinkRoutine(() =>
+                {
+                    boarding.SwitchBoardingNow(m.FromX, m.FromY, info.Mover.Type, moverObject);
+                    boarding.PlaceBoardSoPointIsAhead(victimPos, commandStandDistance);
+                });
+                // ② 휘두르기
+                yield return PlayerStrike(info.Mover.Type, victim);
+                // ③ 도착 칸으로 블링크 (이후 그 기물에 계속 탄다)
+                yield return boarding.BlinkRoutine(() =>
+                {
+                    boarding.SetBoardedSquare(m.ToX, m.ToY);
+                    boarding.MoveSquareUnderHead(m.ToX, m.ToY);
+                });
             }
             else
             {
-                yield return new WaitForSeconds(attackDelay);
+                yield return AutoAttack(info, victim, geo);
             }
-
-            Vector3 attackerFrom = geo.SquareTopWorld(info.Move.FromX, info.Move.FromY);
-            Vector3 dir = Vector3.ProjectOnPlane(victim.transform.position - attackerFrom, geo.Up);
-            if (dir.sqrMagnitude < 1e-6f) dir = geo.Forward;
-            yield return KnockOut(victim, dir.normalized, geo.Up, geo.SquareSizeWorld);
         }
 
-        /// <summary>대역을 플레이어 정면 0.6칸 앞으로 0.15초 동안 옮긴다.</summary>
-        IEnumerator StepAwayFromPlayer(GameObject victim, BoardGeometry geo, MoveInfo info)
+        // ───────────────────────── 휘두르기 ─────────────────────────
+
+        IEnumerator PlayerStrike(PieceType type, GameObject victim)
         {
-            if (victim == null || boarding.Head == null) yield break;
-            float sq = geo.SquareSizeWorld;
-            Vector3 up = geo.Up;
+            CaptureGesture kind = SwingGestureDetector.GestureFor(type);
+            if (gesture != null) gesture.ResetState();
+            boarding.Pointer?.SetEnabled(false);   // 휘두르는 동안 빛줄기가 화면을 가로지르지 않게
 
-            // 공격 방향(출발 칸 → 잡힌 칸)으로 민다. 바로 옆 칸이 아니어도 "밀려나는" 느낌이 나도록.
-            Vector3 dir = Vector3.ProjectOnPlane(
-                geo.SquareTopWorld(info.CaptureX, info.CaptureY) - geo.SquareTopWorld(info.Move.FromX, info.Move.FromY), up);
-            if (dir.sqrMagnitude < 1e-6f) dir = Vector3.ProjectOnPlane(boarding.Head.forward, up);
-            dir.Normalize();
+            string line = SwingGestureDetector.Describe(kind);
+            ShowHint(line);
+            guide.Show(kind, Center(victim), boarding.Head);
 
-            Vector3 start = victim.transform.position;
-            Vector3 headOnBoard = boarding.Head.position - up * Vector3.Dot(boarding.Head.position - start, up);
-            Vector3 end = headOnBoard + dir * (sq * 0.6f);
-
-            for (float t = 0f; t < 0.15f; t += Time.deltaTime)
+            float start = Time.time, nextPull = 0f;
+            bool emphasized = false;
+            while (true)
             {
-                if (victim == null) yield break;
-                victim.transform.position = Vector3.Lerp(start, end, t / 0.15f);
+                guide.Tick();
+                if (!emphasized && Time.time - start > reemphasizeAfter)
+                {
+                    emphasized = true;
+                    guide.Emphasize();
+                    ShowHint(line);
+                }
+
+                // 룩: 당기는 동안 왼손 진동, 당길수록 세게
+                if (kind == CaptureGesture.BowDraw && gesture != null && gesture.IsDrawing && Time.time >= nextPull)
+                {
+                    nextPull = Time.time + 0.1f;
+                    PlayerHaptics.Pulse(false, Mathf.Lerp(PlayerHaptics.Weak, PlayerHaptics.Medium, gesture.DrawRatio), 0.06f);
+                }
+
+                GestureState state = gesture != null ? gesture.Evaluate(kind) : GestureState.None;
+                if (state == GestureState.Success) break;
+                if (state == GestureState.Weak && victim != null)
+                {
+                    // 약하게 휘두름: 실패처럼 보이지 않게 기물만 살짝 흔들리고 약한 진동
+                    StartCoroutine(Wobble(victim.transform));
+                    PlayerHaptics.Pulse(kind == CaptureGesture.BowDraw ? false : true, PlayerHaptics.Weak, 0.05f);
+                }
                 yield return null;
             }
-            if (victim != null) victim.transform.position = end;
+
+            guide.Hide();
+            if (boarding.Hint != null) boarding.Hint.Hide();
+            boarding.Pointer?.SetEnabled(true);
+
+            Vector3 center = Center(victim);
+            if (kind == CaptureGesture.BowDraw)
+            {
+                Transform tip = boarding.CurrentWeaponInfo.Tip;
+                BowString.FireBeam(tip != null ? tip.position : boarding.Head.position, center);
+                yield return new WaitForSeconds(0.2f);
+                PlayerHaptics.Both(PlayerHaptics.Strong, 0.2f);   // 룩은 양손
+            }
+            else PlayerHaptics.Pulse(true, PlayerHaptics.Strong, 0.2f);   // 타격: 오른손 강, 약 0.2초
+
+            Transform head = boarding.Head;
+            Vector3 away = Flat(center - head.position);
+            Vector3 right = Vector3.Cross(Vector3.up, away);
+            Vector3 swing = kind == CaptureGesture.SlashLeft ? -right
+                          : kind == CaptureGesture.DiagonalDownLeft ? (-right + Vector3.down).normalized
+                          : away;
+            ShatterEffect.Spawn(victim, away, swing, StyleFor(kind));
+
+            if (gesture != null)
+                Debug.Log("[WizardChess 플레이어] 캡처 동작 " + kind + " 성공, 최고 " + gesture.PeakSpeed.ToString("0.00")
+                          + (kind == CaptureGesture.BowDraw ? " m (시위)" : " m/s") + ", " + (Time.time - start).ToString("0.0") + "초");
+            yield return new WaitForSeconds(shatterHold);
         }
+
+        // ───────────────────────── 자동 공격 ─────────────────────────
+
+        /// <summary>폰으로 잡기(내 수)와 상대의 캡처. 내 폰의 공격은 A로 건너뛸 수 있다(기획 #5).</summary>
+        IEnumerator AutoAttack(MoveInfo info, GameObject victim, BoardGeometry geo)
+        {
+            bool skippable = info.IsPlayerMove;
+            float t = 0f;
+            while (t < attackArriveDelay)
+            {
+                if (skippable && skip.WasPressedThisFrame()) { Destroy(victim); yield break; }
+                t += Time.deltaTime;
+                yield return null;
+            }
+
+            Vector3 from = geo.SquareTopWorld(info.Move.FromX, info.Move.FromY);
+            Vector3 dir = Flat(Center(victim) - from);
+            if (dir == Vector3.zero) dir = geo.Forward;
+            // 조각이 플레이어 쪽으로 날아오지 않게, 공격 방향과 "플레이어에게서 멀어지는 방향" 중 덜 위험한 쪽
+            Vector3 away = boarding.Head != null ? Flat(Center(victim) - boarding.Head.position) : dir;
+            ShatterEffect.Spawn(victim, away, dir, ShatterStyle.Plain);
+            // 상대가 잡을 때는 진동 없이 소리만 (기획 #8) → 소리는 사운드 작업에서
+
+            t = 0f;
+            while (t < autoAttackHold)
+            {
+                if (skippable && skip.WasPressedThisFrame()) yield break;
+                t += Time.deltaTime;
+                yield return null;
+            }
+        }
+
+        // ───────────────────────── 유틸 ─────────────────────────
 
         IEnumerator WaitWhileTransitioning()
         {
@@ -122,32 +238,73 @@ namespace WizardChess.Player
             }
         }
 
-        IEnumerator WaitForSwing()
+        /// <summary>걸어서 잡을 때 잡힐 기물이 내 몸과 겹치면 정면으로 살짝 밀어 둔다.</summary>
+        IEnumerator EnsureInFront(GameObject victim)
         {
-            SwingKind kind = SwingGestureDetector.KindFor(boarding.BoardedType);
-            PlayerHint hint = boarding.Hint;
-            if (hint != null) hint.Show(SwingGestureDetector.Describe(kind) + " 처치하세요!", 0f);
-            PlayerHaptics.Pulse(true, 0.2f, 0.05f);
-            if (gesture != null) gesture.ResetPeak();
+            Transform head = boarding.Head;
+            if (victim == null || head == null) yield break;
+            Vector3 c = Center(victim);
+            Vector3 d = c - head.position;
+            d.y = 0f;
+            if (d.magnitude >= minFrontDistance) yield break;
 
-            bool success = false;
-            float elapsed = 0f;
-            while (elapsed < gestureTimeout)
+            Vector3 fwd = Flat(head.forward);
+            Vector3 start = victim.transform.position;
+            Vector3 end = start + (head.position + fwd * commandStandDistance - c).WithY(0f);
+            for (float t = 0f; t < 0.15f; t += Time.deltaTime)
             {
-                if (gesture != null && gesture.IsSwinging(kind))
-                {
-                    success = true;
-                    break;
-                }
-                elapsed += Time.deltaTime;
+                if (victim == null) yield break;
+                victim.transform.position = Vector3.Lerp(start, end, t / 0.15f);
                 yield return null;
             }
+            if (victim != null) victim.transform.position = end;
+        }
 
-            if (hint != null) hint.Hide();
-            PlayerHaptics.Pulse(true, success ? 1f : 0.5f, success ? 0.2f : 0.1f);
-            if (gesture != null)
-                Debug.Log("[WizardChess] 처치 동작 " + kind + (success ? " 성공" : " 시간 초과(자동 처치)")
-                          + ", 최고 속도 " + gesture.PeakSpeed.ToString("0.00") + " m/s");
+        static IEnumerator Wobble(Transform t)
+        {
+            if (t == null) yield break;
+            Quaternion baseRot = t.rotation;
+            for (float e = 0f; e < 0.3f; e += Time.deltaTime)
+            {
+                if (t == null) yield break;
+                float a = Mathf.Sin(e * 60f) * 6f * (1f - e / 0.3f);
+                t.rotation = baseRot * Quaternion.Euler(a, 0f, a * 0.5f);
+                yield return null;
+            }
+            if (t != null) t.rotation = baseRot;
+        }
+
+        static ShatterStyle StyleFor(CaptureGesture g)
+        {
+            switch (g)
+            {
+                case CaptureGesture.Raise: return ShatterStyle.LightFromAbove;
+                case CaptureGesture.SlashLeft: return ShatterStyle.SplitInTwo;
+                case CaptureGesture.BowDraw: return ShatterStyle.CollapseBack;
+                case CaptureGesture.DiagonalDownLeft: return ShatterStyle.SweptAway;
+                default: return ShatterStyle.KnockedBack;
+            }
+        }
+
+        void ShowHint(string message)
+        {
+            if (boarding.Hint != null) boarding.Hint.Show(message, 0f, HintStyle.Task);
+        }
+
+        static Vector3 Center(GameObject go)
+        {
+            if (go == null) return Vector3.zero;
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return go.transform.position;
+            Bounds b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b.center;
+        }
+
+        static Vector3 Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.sqrMagnitude > 1e-4f ? v.normalized : Vector3.zero;
         }
 
         /// <summary>
@@ -166,34 +323,16 @@ namespace WizardChess.Player
             foreach (var i in standIn.GetComponentsInChildren<XRBaseInteractable>(true)) DestroyImmediate(i);
             foreach (var rb in standIn.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(rb);
             foreach (var col in standIn.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
-            // 내가 타고 있던 기물이면 숨겨져 있었으므로 다시 보이게
             BoardGeometry.SetVisible(standIn, true);
 
             standIn.SetActive(true);
             // 원본은 꺼진 채로 두면 BoardView가 이동 애니메이션 뒤에 지운다
             return standIn;
         }
+    }
 
-        /// <summary>뒤로 날아가며 쓰러지고 작아져서 사라진다.</summary>
-        IEnumerator KnockOut(GameObject go, Vector3 dir, Vector3 up, float squareSize)
-        {
-            Transform t = go.transform;
-            Vector3 startPos = t.position;
-            Quaternion startRot = t.rotation;
-            Vector3 startScale = t.localScale;
-            Vector3 axis = Vector3.Cross(up, dir);
-
-            for (float e = 0f; e < knockDuration; e += Time.deltaTime)
-            {
-                if (go == null) yield break;
-                float k = e / knockDuration;
-                float ease = 1f - (1f - k) * (1f - k);
-                t.position = startPos + dir * (squareSize * 1.2f * ease) + up * (Mathf.Sin(k * Mathf.PI) * squareSize * 0.6f);
-                t.rotation = Quaternion.AngleAxis(100f * ease, axis) * startRot;
-                t.localScale = startScale * (k < 0.6f ? 1f : Mathf.Lerp(1f, 0f, (k - 0.6f) / 0.4f));
-                yield return null;
-            }
-            if (go != null) Destroy(go);
-        }
+    static class VectorExtensions
+    {
+        public static Vector3 WithY(this Vector3 v, float y) => new Vector3(v.x, y, v.z);
     }
 }

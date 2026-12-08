@@ -92,6 +92,8 @@ namespace WizardChess.Player
         public Transform WeaponHand => weaponHand;
         public PlayerHint Hint => hint;
         public GameObject CurrentWeapon { get; private set; }
+        /// <summary>지금 무기의 끝·활 시위 위치</summary>
+        public WeaponInstance CurrentWeaponInfo { get; private set; }
         public BoardGeometry Geometry => placer != null ? placer.Geometry : new BoardGeometry(boardView);
 
         /// <summary>탑승 완료 (처음 탑승, 교체, 갈아타기 모두). 인자는 칸 x, y.</summary>
@@ -105,6 +107,7 @@ namespace WizardChess.Player
         public event Action<bool> SwapAvailabilityChanged;
 
         ScreenFader fader;
+        WeaponPointer pointer;
         GameObject hiddenPiece;
         readonly List<Vector2Int> candidates = new List<Vector2Int>();
         bool adapterDisabledByUs;
@@ -544,83 +547,92 @@ namespace WizardChess.Player
             DestroyWeapon();
             if (weaponHand == null) return;
 
-            GameObject prefab = weapons != null ? weapons.Get(type) : null;
-            GameObject w;
-            if (prefab != null)
-            {
-                w = Instantiate(prefab, weaponHand, false);
-                StripPhysics(w);
-            }
-            else
-            {
-                w = BuildPlaceholderWeapon(type);
-                w.transform.SetParent(weaponHand, false);
-            }
-            w.name = "Weapon_" + type;
+            if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
+            CurrentWeaponInfo = WeaponFactory.Create(type, weapons != null ? weapons.Get(type) : null, defaultWeaponMaterial);
+            GameObject w = CurrentWeaponInfo.Root;
+            // 손(컨트롤러)의 자식: 무기는 버튼을 누르지 않아도 늘 손에 있다 (기획 #6)
+            w.transform.SetParent(weaponHand, false);
             CurrentWeapon = w;
+
+            if (CurrentWeaponInfo.BowTop != null && CurrentWeaponInfo.BowBottom != null)
+            {
+                var bow = w.AddComponent<BowString>();
+                bow.top = CurrentWeaponInfo.BowTop;
+                bow.bottom = CurrentWeaponInfo.BowBottom;
+                bow.detector = GetComponent<SwingGestureDetector>();
+            }
+
+            // 무기는 포인터를 겸한다: 빛줄기가 무기 끝에서 나간다 (기획 #5)
+            if (pointer == null) pointer = new WeaponPointer(weaponHand);
+            pointer.AttachTo(CurrentWeaponInfo.Tip);
         }
 
         void DestroyWeapon()
         {
             if (CurrentWeapon != null) Destroy(CurrentWeapon);
             CurrentWeapon = null;
+            CurrentWeaponInfo = default;
+            // 무기가 없으면 빈 손에서 포인터가 나간다 (갈아탈 기물 고를 때)
+            if (pointer != null) pointer.AttachTo(null);
         }
 
-        static void StripPhysics(GameObject go)
+        // ───────────────────────── 캡처 연출용 (CaptureCinematic) ─────────────────────────
+
+        /// <summary>블링크: 어두워짐 → whileDark 실행 → 밝아짐 → 오른손 약한 진동. 입력은 막힌다(IsTransitioning).</summary>
+        public IEnumerator BlinkRoutine(Action whileDark) => Blink(whileDark);
+
+        /// <summary>
+        /// (블링크로 어두운 동안 부른다) 지휘로 잡을 때 잡는 기물로 갈아탄다. 교체 횟수에 세지 않는다(기획 #2).
+        /// </summary>
+        /// <param name="x">잡는 기물의 지금 칸 (수 반영 전)</param>
+        /// <param name="pieceObject">그 기물 오브젝트 (연출 시작 때 찾아 둔 것)</param>
+        public void SwitchBoardingNow(int x, int y, PieceType type, GameObject pieceObject)
         {
-            foreach (var i in go.GetComponentsInChildren<XRBaseInteractable>(true)) Destroy(i);
-            foreach (var rb in go.GetComponentsInChildren<Rigidbody>(true)) Destroy(rb);
-            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);   // 레이저가 무기에 막히지 않게
+            BoardGeometry.SetVisible(hiddenPiece, true);   // 전에 타던 기물은 보통 기물로 돌아간다
+            IsBoarded = true;
+            BoardedX = x;
+            BoardedY = y;
+            BoardedType = type;
+            hiddenPiece = pieceObject;
+            BoardGeometry.SetVisible(hiddenPiece, false);
+            SpawnWeapon(type);
+            RefreshBoardedMark();
         }
 
-        /// <summary>무기 모델이 오기 전까지 쓰는 도형 무기 (기획 #5 기물별 무기, 실제 m 단위). 3단계에서 다듬는다.</summary>
-        GameObject BuildPlaceholderWeapon(PieceType type)
+        /// <summary>탑승 칸만 바꾼다 (수가 끝나 잡는 기물이 도착 칸으로 갔을 때).</summary>
+        public void SetBoardedSquare(int x, int y)
         {
-            var root = new GameObject("Weapon");
-            Color metal = new Color(0.78f, 0.8f, 0.85f);
-            Color wood = new Color(0.45f, 0.3f, 0.18f);
-            Color gold = new Color(0.95f, 0.78f, 0.3f);
+            BoardedX = x;
+            BoardedY = y;
+            RefreshBoardedMark();
+        }
 
-            switch (type)
+        /// <summary>(블링크로 어두운 동안 부른다) 보드를 수평으로 옮겨 worldPoint가 내가 보는 방향 정면 distance(m)에 오게 한다. 방향은 그대로.</summary>
+        public void PlaceBoardSoPointIsAhead(Vector3 worldPoint, float distance)
+        {
+            if (Head == null || placer == null || !placer.Geometry.IsValid) return;
+            Vector3 fwd = Vector3.ProjectOnPlane(Head.forward, Vector3.up);
+            fwd = fwd.sqrMagnitude > 1e-4f ? fwd.normalized : Vector3.forward;
+            Vector3 want = Head.position + fwd * distance;
+            Vector3 delta = want - worldPoint;
+            delta.y = 0f;
+            placer.Geometry.Board.position += delta;
+        }
+
+        /// <summary>(블링크로 어두운 동안 부른다) (x, y) 칸이 발밑에 오도록 보드를 옮긴다.</summary>
+        public void MoveSquareUnderHead(int x, int y)
+        {
+            if (placer != null && Head != null) placer.MoveSquareUnder(Head.position, x, y);
+        }
+
+        /// <summary>오른손 포인터 (무기 끝). 캡처 동작 중에는 끈다.</summary>
+        public WeaponPointer Pointer
+        {
+            get
             {
-                case PieceType.King:     // 셉터 약 50cm, 가운데쯤을 쥔다
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.1f), new Vector3(0.03f, 0.25f, 0.03f), true, gold);
-                    Part(root, PrimitiveType.Sphere, new Vector3(0f, 0f, 0.37f), new Vector3(0.08f, 0.08f, 0.08f), false, gold);
-                    break;
-                case PieceType.Queen:    // 장검 약 90cm
-                    Part(root, PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.035f, 0.09f, 0.035f), true, wood);
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.1f), new Vector3(0.2f, 0.03f, 0.04f), false, gold);
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.5f), new Vector3(0.05f, 0.012f, 0.75f), false, metal);
-                    break;
-                case PieceType.Rook:     // 활 위아래 약 90cm, 가운데 손잡이
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.05f), new Vector3(0.03f, 0.9f, 0.03f), false, wood);
-                    break;
-                case PieceType.Bishop:   // 지팡이 약 90cm, 가운데쯤
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.15f), new Vector3(0.03f, 0.45f, 0.03f), true, wood);
-                    Part(root, PrimitiveType.Sphere, new Vector3(0f, 0f, 0.62f), new Vector3(0.09f, 0.09f, 0.09f), false, new Color(0.5f, 0.7f, 1f));
-                    break;
-                default:                 // 나이트 창 약 90cm
-                    Part(root, PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.35f), new Vector3(0.03f, 0.42f, 0.03f), true, wood);
-                    Part(root, PrimitiveType.Cube, new Vector3(0f, 0f, 0.82f), new Vector3(0.05f, 0.05f, 0.14f), false, metal);
-                    break;
+                if (pointer == null && weaponHand != null) pointer = new WeaponPointer(weaponHand);
+                return pointer;
             }
-            return root;
-        }
-
-        void Part(GameObject root, PrimitiveType shape, Vector3 position, Vector3 scale, bool alongZ, Color color)
-        {
-            var go = GameObject.CreatePrimitive(shape);
-            Destroy(go.GetComponent<Collider>());
-            go.transform.SetParent(root.transform, false);
-            go.transform.localPosition = position;
-            go.transform.localRotation = alongZ ? Quaternion.Euler(90f, 0f, 0f) : Quaternion.identity;
-            go.transform.localScale = scale;
-
-            var r = go.GetComponent<Renderer>();
-            if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
-            if (defaultWeaponMaterial != null) r.sharedMaterial = defaultWeaponMaterial;
-            r.material.color = color;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
         // ───────────────────────── 유틸 ─────────────────────────
