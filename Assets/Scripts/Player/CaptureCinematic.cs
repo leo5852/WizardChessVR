@@ -57,7 +57,6 @@ namespace WizardChess.Player
         void OnEnable()
         {
             skip.Enable();
-            GameSound.CaptureHandledByCinematic = true;   // 잡기 소리는 부서지는 순간에 여기서 낸다
             flow = boarding != null ? boarding.Flow : FindAnyObjectByType<GameFlow>();
             if (flow != null) flow.AddPresenter(this);
         }
@@ -65,7 +64,7 @@ namespace WizardChess.Player
         void OnDisable()
         {
             skip.Disable();
-            GameSound.CaptureHandledByCinematic = false;
+            IsPlaying = false;
             guide.Hide();
             if (flow != null) flow.RemovePresenter(this);
         }
@@ -74,7 +73,21 @@ namespace WizardChess.Player
 
         // ───────────────────────── 연출 ─────────────────────────
 
+        /// <summary>
+        /// 캡처 연출 중이면 true. 기획 #6: 캡처 중에는 A·B·Y를 무시한다 → 지휘 패널(Y 열기, B 뒤로)은 이 값이 true면 입력을 받지 않으면 된다.
+        /// (A는 폰 공격 건너뛰기에만 여기서 쓴다)
+        /// </summary>
+        public static bool IsPlaying { get; private set; }
+
         public IEnumerator PresentMove(MoveInfo info)
+        {
+            if (!info.IsCapture) yield break;
+            IsPlaying = true;
+            try { yield return Present(info); }
+            finally { IsPlaying = false; }
+        }
+
+        IEnumerator Present(MoveInfo info)
         {
             if (!info.IsCapture || boarding == null) yield break;
             BoardGeometry geo = boarding.Geometry;
@@ -95,7 +108,7 @@ namespace WizardChess.Player
             GameObject victim = MakeStandIn(geo.FindPieceObject(info.CaptureX, info.CaptureY));
             if (victim == null)
             {
-                GameSound.PlayAt(SoundId.Capture, geo.SquareTopWorld(info.CaptureX, info.CaptureY));
+                Sound.PlayAt(SoundIds.Shatter, geo.SquareTopWorld(info.CaptureX, info.CaptureY));
                 yield break;
             }
 
@@ -146,6 +159,7 @@ namespace WizardChess.Player
 
             float start = Time.time, nextPull = 0f;
             bool emphasized = false;
+            bool wasDrawing = false;
             while (true)
             {
                 guide.Tick();
@@ -156,8 +170,13 @@ namespace WizardChess.Player
                     ShowHint(line);
                 }
 
+                // 룩: 당기기 시작하면 시위 소리 (FX-04)
+                bool drawing = kind == CaptureGesture.BowDraw && gesture != null && gesture.IsDrawing;
+                if (drawing && !wasDrawing) Sound.PlayAt(SoundIds.BowDraw, SwingPosition());
+                wasDrawing = drawing;
+
                 // 룩: 당기는 동안 왼손 진동, 당길수록 세게
-                if (kind == CaptureGesture.BowDraw && gesture != null && gesture.IsDrawing && Time.time >= nextPull)
+                if (drawing && Time.time >= nextPull)
                 {
                     nextPull = Time.time + 0.1f;
                     PlayerHaptics.Pulse(false, Mathf.Lerp(PlayerHaptics.Weak, PlayerHaptics.Medium, gesture.DrawRatio), 0.06f);
@@ -170,7 +189,6 @@ namespace WizardChess.Player
                     // 약하게 휘두름: 실패처럼 보이지 않게 기물만 살짝 흔들리고 약한 진동
                     StartCoroutine(Wobble(victim.transform));
                     PlayerHaptics.Pulse(kind == CaptureGesture.BowDraw ? false : true, PlayerHaptics.Weak, 0.05f);
-                    if (kind != CaptureGesture.BowDraw) GameSound.PlayAt(SoundId.Swing, SwingPosition(), 0.5f);
                 }
                 yield return null;
             }
@@ -189,7 +207,7 @@ namespace WizardChess.Player
             }
             else
             {
-                GameSound.PlayAt(SoundId.Swing, SwingPosition());   // FX-02
+                Sound.PlayAt(SoundIds.Swing, SwingPosition());   // FX-02
                 PlayerHaptics.Pulse(true, PlayerHaptics.Strong, 0.2f);   // 타격: 오른손 강, 약 0.2초
             }
 
@@ -199,7 +217,6 @@ namespace WizardChess.Player
             Vector3 swing = kind == CaptureGesture.SlashLeft ? -right
                           : kind == CaptureGesture.DiagonalDownLeft ? (-right + Vector3.down).normalized
                           : away;
-            GameSound.PlayAt(SoundId.Capture, center);   // 잡기와 깨짐이 거의 함께 (기획 #9)
             ShatterEffect.Spawn(victim, away, swing, StyleFor(kind));
 
             if (gesture != null)
@@ -219,7 +236,7 @@ namespace WizardChess.Player
             {
                 if (skippable && skip.WasPressedThisFrame())
                 {
-                    GameSound.PlayAt(SoundId.Capture, Center(victim));
+                    Sound.PlayAt(SoundIds.Shatter, Center(victim));
                     Destroy(victim);
                     yield break;
                 }
@@ -234,8 +251,7 @@ namespace WizardChess.Player
             Vector3 away = boarding.Head != null ? Flat(Center(victim) - boarding.Head.position) : dir;
             // 상대가 잡을 때는 진동 없이 소리만 (기획 #8)
             Vector3 hit = Center(victim);
-            if (info.Mover.Type == PieceType.Pawn) GameSound.PlayAt(SoundId.PawnAttack, hit);   // FX-04
-            GameSound.PlayAt(SoundId.Capture, hit);
+            Sound.PlayAt(SoundIds.Swing, hit);   // 공격하는 기물이 휘두름 (깨짐 소리는 ShatterEffect)
             ShatterEffect.Spawn(victim, away, dir, ShatterStyle.Plain);
 
             t = 0f;

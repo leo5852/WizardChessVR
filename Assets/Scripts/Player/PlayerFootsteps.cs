@@ -51,7 +51,7 @@ namespace WizardChess.Player
             Transform floor = boarding.OriginRoot;
             Vector3 at = head.position;
             at.y = floor != null ? floor.position.y : 0f;
-            GameSound.PlayAt(SoundId.Footstep, at);
+            Sound.PlayAt(SoundIds.Footstep, at);
         }
     }
 }

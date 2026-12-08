@@ -239,7 +239,7 @@ namespace WizardChess.EditorTools
             if (GUILayout.Button("지금 판에 적용", GUILayout.Height(26))) tools.ApplyFen(fen);
             GUI.enabled = true;
             if (GUILayout.Button("현재 게임 판 가져오기", GUILayout.Height(26))) LoadFen(flow.ToFen());
-            if (GUILayout.Button("시작 배치로 리셋 (F9)", GUILayout.Height(26)))
+            if (GUILayout.Button("시작 배치로 리셋 (F11)", GUILayout.Height(26)))
                 tools.ApplyFen(string.IsNullOrWhiteSpace(tools.StartFen) ? DevBoardTools.StandardFen : tools.StartFen);
             EditorGUILayout.EndHorizontal();
             if (!string.IsNullOrEmpty(tools.LastError)) EditorGUILayout.HelpBox(tools.LastError, MessageType.Warning);

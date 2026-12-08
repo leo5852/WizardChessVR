@@ -128,7 +128,7 @@ namespace WizardChess.Player
         {
             if (boarding.Hint != null) boarding.Hint.Show(message, 1f, HintStyle.Muted);
             PlayerHaptics.Error();
-            GameSound.Play(SoundId.Illegal);   // CH-10
+            Sound.Play(SoundIds.Denied);   // CH-10
         }
 
         /// <summary>내 탑승 기물의 합법수와 바닥 점·링. 수가 바뀌거나 탑승 칸이 바뀔 때만 다시 계산한다.</summary>

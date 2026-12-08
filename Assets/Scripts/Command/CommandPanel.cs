@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
+using WizardChess.Audio;
 using WizardChess.Core;
 using WizardChess.UI;
 
@@ -107,7 +108,8 @@ namespace WizardChess.Command
         Vector2 promotionStripAt = new Vector2(float.NaN, float.NaN);
         Sprite circleSprite, roundedSprite;
         bool curved;
-        InputAction toggleAction;
+        InputAction toggleAction, backAction;
+        WitVoiceInput mic;
         float resignArmedUntil = -1f;
         bool dirty = true;
         Material imageMaterial, textMaterial;   // alwaysOnTop일 때 깊이 검사를 끈 재질
@@ -126,36 +128,45 @@ namespace WizardChess.Command
         {
             mode = GetComponent<CommandMode>();
             voice = GetComponent<VoiceCommand>();
+            mic = GetComponent<WitVoiceInput>();
             circleSprite = MakeCircleSprite(64);
             roundedSprite = MakeRoundedSprite(128, RoundedSpriteRadius);
             Build();
             panelRoot.SetActive(false);
 
-            // 개발 1이 오른손 A/B(F5/F6)를 쓰므로 왼손 X로 겹치지 않게 한다.
+            // 기획 #6 컨트롤러 입력 매핑: 왼손 Y = 지휘 패널 열기·닫기, 오른손 B = 한 단계 전으로 (왼손 X는 다시 듣기)
             toggleAction = new InputAction("CommandPanelToggle", InputActionType.Button);
-            toggleAction.AddBinding("<XRController>{LeftHand}/{PrimaryButton}");
+            toggleAction.AddBinding("<XRController>{LeftHand}/{SecondaryButton}");
             toggleAction.AddBinding("<Keyboard>/f7");
+            backAction = new InputAction("CommandPanelBack", InputActionType.Button);
+            backAction.AddBinding("<XRController>{RightHand}/{SecondaryButton}");
+            backAction.AddBinding("<Keyboard>/f9");
         }
 
         void OnEnable()
         {
             mode.Changed += MarkDirty;
-            if (voice != null) voice.Heard += OnVoiceHeard;
+            if (voice != null) { voice.Heard += OnVoiceHeard; voice.StateChanged += MarkDirty; }
             toggleAction.performed += OnToggle;
             toggleAction.Enable();
+            backAction.performed += OnBack;
+            backAction.Enable();
         }
 
         void OnDisable()
         {
             mode.Changed -= MarkDirty;
-            if (voice != null) voice.Heard -= OnVoiceHeard;
+            if (voice != null) { voice.Heard -= OnVoiceHeard; voice.StateChanged -= MarkDirty; }
             toggleAction.performed -= OnToggle;
             toggleAction.Disable();
+            backAction.performed -= OnBack;
+            backAction.Disable();
         }
 
         void OnDestroy()
         {
             toggleAction?.Dispose();
+            backAction?.Dispose();
             // 코드로 만든 재질·텍스처는 씬과 함께 정리되지 않으므로 직접 지운다
             if (imageMaterial != null) Destroy(imageMaterial);
             if (textMaterial != null) Destroy(textMaterial);
@@ -203,6 +214,12 @@ namespace WizardChess.Command
         }
 
         void OnToggle(InputAction.CallbackContext _) => Toggle();
+
+        // 패널이 열려 있을 때(지휘 중)만 받는다. 본인 이동에서 B는 아무 일도 하지 않는다 (기획 #6)
+        void OnBack(InputAction.CallbackContext _)
+        {
+            if (IsOpen) mode.Back();
+        }
 
         void PlaceInFrontOfHead()
         {
@@ -274,7 +291,7 @@ namespace WizardChess.Command
             UpdateCoordinateLabels();
             RefreshPromotion(flow, flip);
 
-            confirmButton.interactable = mode.CanConfirm;
+            confirmButton.interactable = mode.CanConfirm || (mode.IsChoosingPromotion && flow.IsPlayerTurn);
             cancelButton.interactable = mode.HasSelection || pending.HasValue || mode.IsChoosingPromotion;
             resignButton.interactable = flow.IsGameStarted && !flow.IsGameOver;
             if (!resignButton.interactable) resignArmedUntil = -1f;
@@ -365,7 +382,7 @@ namespace WizardChess.Command
 
         string PendingLine(GameFlow flow)
         {
-            if (mode.PendingMove.HasValue) return mode.Describe(mode.PendingMove.Value) + "\n<size=80%>확정할까요?</size>";
+            if (mode.PendingMove.HasValue) return mode.Describe(mode.PendingMove.Value) + "\n<size=80%>영창 문장을 읽으면 확정돼요</size>";
             if (mode.IsChoosingPromotion)
             {
                 Vector2Int t = mode.PromotionSquare;
@@ -384,9 +401,29 @@ namespace WizardChess.Command
         string VoiceLine()
         {
             if (voice == null) return "";
-            if (!voice.HasHeard) return "<size=85%>\"확정\" \"취소\" \"퀸으로 확정\"</size>";
-            string color = voice.LastResult == VoiceResult.NotUnderstood || voice.LastResult == VoiceResult.NotNow ? "#FFB36E" : "#9FD8FF";
-            return "\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color>";
+            string expected = voice.ExpectedLine;
+
+            // 아랫줄: 듣는 중 > 엔진 알림 > 지난 결과 > 안내 순. 읽을 대사는 듣는 중에도 윗줄에 남긴다 (보면서 읽어야 하니까)
+            string status;
+            if (voice.IsListening)
+                status = "<color=#9FD8FF>듣는 중…</color>" + (voice.PartialPhrase.Length > 0 ? "\n<size=80%>\"" + voice.PartialPhrase + "\"</size>" : "");
+            else if (voice.EngineMessage.Length > 0)
+                status = "<size=80%><color=#FFB36E>" + voice.EngineMessage + "</color></size>";
+            // 지난 결과는 같은 대사를 읽던 중이었거나 읽을 대사가 없을 때만 보여 준다 (새 수 밑에 지난 "확정"이 남지 않게)
+            else if (voice.HasHeard && (expected.Length == 0 || voice.LastLine == expected))
+            {
+                string color = voice.LastResult == VoiceResult.Confirmed ? "#9FD8FF" : "#FFB36E";
+                status = "<size=80%>\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color></size>";
+            }
+            else if (expected.Length > 0)
+                status = "<size=80%>소리 내어 읽으면 확정돼요</size>";
+            else
+                status = "<size=85%>수를 고르면 영창 문장이 떠요</size>";
+
+            if (expected.Length == 0) return status;
+            string line = "<color=#FFE08A><b>" + expected + "</b></color>";
+            if (voice.ExpectsPromotionPiece) line += "\n<size=75%>끝 기물: Queen · Knight · Rook · Bishop</size>";
+            return line + "\n" + status;
         }
 
         static Vector2Int FindKing(GameFlow flow, PieceColor color)
@@ -427,6 +464,14 @@ namespace WizardChess.Command
         {
             BoardSquare(col, row, mode.Flow.PlayerColor == PieceColor.Black, out int x, out int y);
             mode.ClickSquare(x, y);
+        }
+
+        // 영창 없이 진행: 승진 기물을 고르는 중이면 문장대로 퀸으로 승진하고 확정한다 (VoiceCommand가 없어도 같게)
+        void ProceedWithoutChant()
+        {
+            if (voice != null) { voice.ProceedWithoutChant(); return; }
+            if (mode.IsChoosingPromotion && !mode.ChoosePromotion(PieceType.Queen)) return;
+            mode.Confirm();
         }
 
         void OnResignClicked()
@@ -514,14 +559,24 @@ namespace WizardChess.Command
                 voiceHeader.text = "음성";
                 PlaceTop(voiceHeader.rectTransform, FrameTop + 300, ButtonWidth, 28, -ColumnX);
 
-                voiceText = NewText("Voice", root, 22, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.85f));
+                // 문장 영역을 누르면 다시 듣는다 (기획 #6, 왼손 X와 같다)
+                var listenArea = NewRounded("VoiceArea", root, new Color(1f, 1f, 1f, 0.04f), ButtonRadius);
+                PlaceTop(listenArea.rectTransform, FrameTop + 330, ButtonWidth + 16, 168, -ColumnX);
+                listenArea.raycastTarget = true;
+                var listenButton = listenArea.gameObject.AddComponent<Button>();
+                listenButton.targetGraphic = listenArea;
+                listenButton.navigation = new Navigation { mode = Navigation.Mode.None };
+                listenButton.onClick.AddListener(() => { if (mic != null) mic.StartTalking(); });
+
+                voiceText = NewText("Voice", root, 21, TextAlignmentOptions.Top, new Color(1f, 1f, 1f, 0.85f));
                 voiceText.textWrappingMode = TextWrappingModes.Normal;
-                PlaceTop(voiceText.rectTransform, FrameTop + 334, ButtonWidth, 80, -ColumnX);
+                PlaceTop(voiceText.rectTransform, FrameTop + 334, ButtonWidth, 160, -ColumnX);
             }
 
             var hint = NewText("Hint", root, 18, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.4f));
-            hint.text = "왼손 X: 패널 열기·닫기";
-            PlaceTop(hint.rectTransform, FrameTop + FrameHeight - 40, ButtonWidth, 26, -ColumnX);
+            hint.text = "왼손 Y 패널 · X 다시 듣기\n오른손 B 뒤로";
+            hint.textWrappingMode = TextWrappingModes.Normal;
+            PlaceTop(hint.rectTransform, FrameTop + FrameHeight - 56, ButtonWidth, 46, -ColumnX);
         }
 
         // 오른쪽: 고른 수 확정 · 게임 버튼
@@ -539,9 +594,10 @@ namespace WizardChess.Command
             pendingText.textWrappingMode = TextWrappingModes.Normal;
             PlaceTop(pendingText.rectTransform, FrameTop + 54, ButtonWidth, 96, ColumnX);
 
-            confirmButton = NewButton("Confirm", root, "확정", new Color(0.2f, 0.5f, 0.85f), 32, out _);
+            // 영창 문장이 뜨면 늘 함께 보인다. 누르면 영창에 성공한 것과 똑같이 확정된다 (기획 #6)
+            confirmButton = NewButton("Confirm", root, "영창 없이 진행", new Color(0.2f, 0.5f, 0.85f), 26, out _);
             PlaceTop((RectTransform)confirmButton.transform, FrameTop + 160, ButtonWidth, 80, ColumnX);
-            confirmButton.onClick.AddListener(() => mode.Confirm());
+            confirmButton.onClick.AddListener(ProceedWithoutChant);
             cancelButton = NewButton("Cancel", root, "취소", new Color(0.35f, 0.33f, 0.31f), 26, out _);
             PlaceTop((RectTransform)cancelButton.transform, FrameTop + 252, ButtonWidth, 54, ColumnX);
             cancelButton.onClick.AddListener(() => mode.Cancel());
@@ -585,6 +641,8 @@ namespace WizardChess.Command
                     v.Square.raycastTarget = true;
 
                     var button = v.Square.gameObject.AddComponent<Button>();
+
+                    button.onClick.AddListener(Sound.Click);
                     button.targetGraphic = v.Square;
                     var colors = button.colors;
                     colors.highlightedColor = new Color(0.85f, 0.85f, 0.85f);
@@ -610,8 +668,10 @@ namespace WizardChess.Command
                 var f = fileLabels[i].rectTransform;
                 f.anchorMin = f.anchorMax = new Vector2(0, 1);
                 f.pivot = new Vector2(0.5f, 1f);
-                f.sizeDelta = new Vector2(Cell, 22);
-                f.anchoredPosition = new Vector2(i * Cell + Cell / 2f, -BoardSize - 3f);
+                // 보드 아래 여백(약 28px)에 a~h를 적는다. 칸이 글꼴보다 낮으면 TMP가 글자를 통째로 숨기므로 넘쳐도 그리게 둔다
+                f.sizeDelta = new Vector2(Cell, 26);
+                f.anchoredPosition = new Vector2(i * Cell + Cell / 2f, -BoardSize - 1f);
+                fileLabels[i].overflowMode = TextOverflowModes.Overflow;
 
                 rankLabels[i] = NewText("Rank" + i, board, 18, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.6f));
                 var rr = rankLabels[i].rectTransform;
@@ -619,6 +679,7 @@ namespace WizardChess.Command
                 rr.pivot = new Vector2(1f, 0.5f);
                 rr.sizeDelta = new Vector2(22, Cell);
                 rr.anchoredPosition = new Vector2(-5f, -i * Cell - Cell / 2f);
+                rankLabels[i].overflowMode = TextOverflowModes.Overflow;
             }
 
             BuildPromotionPicker(board);
@@ -652,6 +713,7 @@ namespace WizardChess.Command
             Stretch(dim.rectTransform);
             dim.raycastTarget = true;
             var dimButton = dim.gameObject.AddComponent<Button>();
+            dimButton.onClick.AddListener(Sound.Click);
             dimButton.transition = Selectable.Transition.None;
             dimButton.navigation = new Navigation { mode = Navigation.Mode.None };
             dimButton.onClick.AddListener(() => mode.CancelPromotion());
@@ -675,6 +737,8 @@ namespace WizardChess.Command
                 v.Square.raycastTarget = true;
 
                 var button = v.Square.gameObject.AddComponent<Button>();
+
+                button.onClick.AddListener(Sound.Click);
                 button.targetGraphic = v.Square;
                 var colors = button.colors;
                 colors.normalColor = new Color(1f, 1f, 1f, 0f);
@@ -756,6 +820,7 @@ namespace WizardChess.Command
             var img = NewRounded(name, parent, color, ButtonRadius);
             img.raycastTarget = true;
             var button = img.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(Sound.Click);
             button.targetGraphic = img;
             var colors = button.colors;
             colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);

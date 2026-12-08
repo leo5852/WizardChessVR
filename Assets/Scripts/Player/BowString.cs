@@ -43,7 +43,7 @@ namespace WizardChess.Player
         /// <summary>시위를 놓을 때 활에서 과녁까지 빛줄기를 날린다 (약 0.2초).</summary>
         public static void FireBeam(Vector3 from, Vector3 to)
         {
-            GameSound.PlayAt(SoundId.BowShot, from);   // FX-05
+            Sound.PlayAt(SoundIds.BowShoot, from);   // FX-05
             var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             go.name = "RookBeam";
             Object.Destroy(go.GetComponent<Collider>());

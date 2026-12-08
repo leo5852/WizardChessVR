@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using WizardChess.Core;
+using WizardChess.Player;
 
 namespace WizardChess.Command
 {
@@ -35,6 +36,8 @@ namespace WizardChess.Command
         public event Action Changed;
         /// <summary>대기 수가 확정되어 GameFlow에 제출됐다.</summary>
         public event Action<Move> Confirmed;
+        /// <summary>고른 기물이 갈 수 없는 칸을 눌렀다 (선택은 풀린다)</summary>
+        public event Action Denied;
 
         public GameFlow Flow => gameFlow;
         public bool HasSelection => selectedX >= 0;
@@ -127,7 +130,9 @@ namespace WizardChess.Command
             }
             else
             {
+                bool hadSelection = HasSelection;
                 Cancel();
+                if (hadSelection) Denied?.Invoke();   // 고른 기물이 갈 수 없는 칸을 눌렀다
             }
         }
 
@@ -162,9 +167,26 @@ namespace WizardChess.Command
             if (!CanConfirm) return false;
             Move move = pendingMove.Value;
             if (!gameFlow.TrySubmitPlayerMove(move)) return false;
+            PlayerHaptics.Pulse(true, PlayerHaptics.Medium, 0.08f);   // 수 확정: 오른손 중, 짧게 (영창·버튼·자동 진행 모두 같게, 기획 #6)
             // 선택 해제는 OnMoveDecided → BoardInputAdapter.ClearSelection → HandleSelectionCleared로 온다.
             Confirmed?.Invoke(move);
             return true;
+        }
+
+        /// <summary>
+        /// 한 단계 전으로 (오른손 B, 기획 #6). 대기 수나 승진 고르기면 기물만 고른 상태로, 기물만 골랐으면 선택을 푼다.
+        /// </summary>
+        public void Back()
+        {
+            if (IsChoosingPromotion) { CancelPromotion(); return; }
+            if (pendingMove.HasValue)
+            {
+                pendingMove = null;
+                if (boardView != null && HasSelection) boardView.ShowSelection(selectedX, selectedY, legalMoves);
+                RaiseChanged();
+                return;
+            }
+            if (HasSelection) Cancel();
         }
 
         /// <summary>대기 수와 선택을 모두 푼다.</summary>

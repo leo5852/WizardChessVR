@@ -36,7 +36,7 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | 탈 기물 고르기 | 포인터 + 오른손 트리거 | 시뮬레이터 레이 |
 | 수 확정 (서 있는 칸) | 오른손 **A** | **F5** |
 | 탑승 교체 | 지휘 패널 길게 누르기 (개발 2 연결 예정) | 개발자 도구 창 "고르기/교체" |
-| 잡기 동작 | 무기 휘두르기 (룩: **왼손 그립**으로 시위 당겼다 놓기) | **F8** 즉시 성공, **F6** 누르고 있다 떼기 = 시위 |
+| 잡기 동작 | 무기 휘두르기 (룩: **왼손 그립**으로 시위 당겼다 놓기) | **F4** 즉시 성공, **F6** 누르고 있다 떼기 = 시위 |
 | 폰 공격 건너뛰기 | 오른손 **A** | **F5** |
 
 스틱 이동·회전·텔레포트·중력·몸 충돌체는 대국 중 모두 꺼진다(기획 #6·#10).
@@ -65,22 +65,24 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | `BoardGeometry` | 칸 좌표 ↔ 월드·로컬 위치, 칸의 기물 오브젝트 찾기 |
 
 ## 사운드 (기획 #9)
-`Assets/Scripts/Audio/`. 씬에 아무것도 넣지 않아도 GameFlow가 있으면 `SoundDirector`·`SoundSystem`이 스스로 생긴다.
+사운드 시스템은 개발 2의 `Assets/Scripts/Audio/`(`Sound`, `SoundIds`, `SoundLibrary`, `GameSounds`, `SkyVoice`)를 쓴다.
+소리 파일은 `Resources/WizardChess/SoundLibrary`에서 ID별로 연결되고, 파일 자체는 서브모듈 `Assets/_Licensed`에 있다.
 
-| 부르는 법 | 용도 |
+개발 1 쪽에서 내는 소리:
+
+| 소리 | 어디서 |
 |---|---|
-| `GameSound.Play(SoundId.ButtonClick)` | 2D 소리 (체크·결과·불가·영창·버튼·블링크) |
-| `GameSound.PlayAt(SoundId.Move, 위치)` | 3D 소리 (기물·발밑 위치에서) |
-| `GameSound.StartLoop(id, 위치)` / `StopLoop(번호)` | 반복 소리 (AI 생각) |
-| `GameSound.PlayBgm(BgmId.Lobby / Game / None)` | BGM 바꾸기 (겹쳐 넘김) |
-| `GameSound.SetListening(true/false)` | 영창 듣는 동안 전체 소리 줄이기 |
-| `GameSound.SetPaused(true/false)` | 일시정지 메뉴 동안 BGM 줄이기 |
-
-- 소리 파일: 메뉴 **WizardChess > 사운드: 소리 목록·미리 듣기**에서 칸에 끌어다 놓기. 비어 있으면 코드로 만든 임시 소리.
-- 순위·3D/2D·기본 크기는 `SoundSpec`(기획 #9 표 그대로). 1순위가 나는 동안 나머지, 2순위가 나는 동안 3순위 이하·BGM이 줄어든다.
-- `SoundSystem.Recent`: 최근에 낸 소리 32개 (테스트용).
+| FX-01-IN / FX-01-OUT 블링크 | `PlayerBoarding` (어두워질 때 / 밝아질 때) |
+| FX-02 휘두르기 | `CaptureCinematic` (성공, 자동 공격) |
+| FX-03 깨짐 | `ShatterEffect.Spawn`, 탑승 기물 잃음 |
+| FX-04 시위 당기기, FX-05 쏘기 | `CaptureCinematic`, `BowString.FireBeam` |
+| FX-06 걷기 | `PlayerFootsteps` |
+| CH-10 불가 | `WalkMoveInput`, 폰 탑승 시도 |
+| CH-01 이동, CH-02 착지, CH-04 캐슬링, CH-05 프로모션, AI-01 생각 | `Audio/BoardSounds` (씬에 GameFlow가 있으면 자동 생성) |
 
 ## 다른 팀원이 쓸 함수 (`PlayerBoarding`)
+
+- `CaptureCinematic.IsPlaying` (static): 캡처 연출 중이면 true. 기획 #6 "캡처 중에는 A·B·Y 무시" → 지휘 패널의 Y(열기)·B(뒤로)는 이 값이 true면 무시.
 - `IsBoardedSquare(x, y)`: 지휘 패널에서 내 탑승 기물을 지정했을 때 "직접 이동하세요" 판정용
 - `WhyCannotSwap(x, y)` / `TrySwap(x, y)`: 패널 길게 누르기. 이유 문자열은 그대로 안내 바에 띄우면 됨("이번 턴에는 이미 갈아탔습니다" 등)
 - `SwapUsedThisTurn`, 이벤트 `SwapAvailabilityChanged(bool)`: 손목 표시의 교체 아이콘 회색 처리
@@ -96,5 +98,5 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 - **Play 중**: "지금 판에 적용"(= `GameFlow.StartNewGame`, 진영 유지), "현재 게임 판 가져오기", 합법수 버튼으로 내 수 바로 두기.
 - **탑승**: 칸 입력 후 "고르기/교체"(고르는 중이면 그 칸 선택, 아니면 탑승 교체 규칙대로), "강제 탑승"(규칙 무시).
 - **AI 수 직접 고르기**: 켜면 AI 차례에 멈추고 창에 AI의 합법수가 버튼으로 나온다. "AI에게 맡기기"로 원래 AI에 넘김.
-- 단축키(Play 중): **F9** 시작 배치로 리셋, **F10** AI 수동 모드 켜기/끄기.
+- 단축키(Play 중): **F11** 시작 배치로 리셋, **F10** AI 수동 모드 켜기/끄기.
 - AI 수동 모드만 GameFlow의 `ai` 칸을 리플렉션으로 바꿔 끼운다. 개발 전용이며 릴리스 빌드에서는 꺼진다.

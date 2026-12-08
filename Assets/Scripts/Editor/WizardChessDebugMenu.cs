@@ -39,6 +39,31 @@ namespace WizardChess.EditorTools
             else Debug.LogWarning("[WizardChess 디버그] 씬에서 BoardView를 찾지 못했어요");
         }
 
+        // ── 소리 ── 판을 차려 두고 "룩 a1→a8 두기"를 누르면 장군 소리와 하늘 음성이 난다
+
+        const string CheckFen = "4k3/8/8/8/8/8/8/R3K3 w - - 0 1";       // Ra8+ (체크)
+        const string CheckmateFen = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"; // Ra8# (체크메이트)
+
+        [MenuItem(Root + "소리/체크 판 차리기", false, 70)]
+        static void CheckBoard() { Flow()?.StartNewGame(Core.PieceColor.White, CheckFen); }
+
+        [MenuItem(Root + "소리/체크메이트 판 차리기", false, 71)]
+        static void CheckmateBoard() { Flow()?.StartNewGame(Core.PieceColor.White, CheckmateFen); }
+
+        [MenuItem(Root + "소리/룩 a1→a8 두기", false, 72)]
+        static void RookToA8()
+        {
+            var flow = Flow();
+            if (flow == null) return;
+            foreach (Core.Move move in flow.GetLegalMoves())
+            {
+                if (move.ToUci() != "a1a8") continue;
+                Debug.Log("[WizardChess 디버그] a1a8 → " + (flow.TrySubmitPlayerMove(move) ? "제출됨" : "거부됨"));
+                return;
+            }
+            Debug.LogWarning("[WizardChess 디버그] a1a8을 둘 수 없어요. 먼저 판을 차리세요");
+        }
+
         // ── 지휘 패널 ──
 
         [MenuItem(Root + "지휘 패널/열기·닫기", false, 80)]
@@ -74,14 +99,20 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/승진 고르기/비숍", false, 93)]
         static void PanelPromoteBishop() { Panel()?.DebugChoosePromotion(Core.PieceType.Bishop); }
 
-        [MenuItem(Root + "지휘 패널/음성 흉내/확정", false, 100)]
-        static void VoiceConfirm() { Voice()?.DebugSend("확정"); }
+        [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기", false, 100)]
+        static void VoiceReadLine() { Voice()?.DebugReadLine(); }
 
-        [MenuItem(Root + "지휘 패널/음성 흉내/취소", false, 101)]
-        static void VoiceCancel() { Voice()?.DebugSend("취소"); }
+        [MenuItem(Root + "지휘 패널/음성 흉내/Cancel (Castle을 잘못 들음)", false, 101)]
+        static void VoiceCancelMisheard() { Voice()?.DebugSend("Cancel"); }
 
-        [MenuItem(Root + "지휘 패널/음성 흉내/나이트로 확정", false, 102)]
-        static void VoiceKnightConfirm() { Voice()?.DebugSend("나이트로 확정"); }
+        [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기 (Knight!)", false, 102)]
+        static void VoiceReadLineKnight() { Voice()?.DebugReadLine(Core.PieceType.Knight); }
+
+        [MenuItem(Root + "지휘 패널/마이크/다시 듣기 (왼손 X)", false, 130)]
+        static void MicStart() { Mic()?.StartTalking(); }
+
+        [MenuItem(Root + "지휘 패널/마이크/지금 끊고 보내기", false, 131)]
+        static void MicStop() { Mic()?.StopTalking(); }
 
         [MenuItem(Root + "지휘 패널/음성 흉내/들은 말 보내기 (Debug Phrase)", false, 120)]
         static void VoicePhrase() { Voice()?.DebugSendPhrase(); }
@@ -100,14 +131,19 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/취소", true)]
         [MenuItem(Root + "지휘 패널/기권 버튼", true)]
         [MenuItem(Root + "지휘 패널/상태 출력", true)]
-        [MenuItem(Root + "지휘 패널/음성 흉내/확정", true)]
-        [MenuItem(Root + "지휘 패널/음성 흉내/취소", true)]
-        [MenuItem(Root + "지휘 패널/음성 흉내/나이트로 확정", true)]
+        [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기", true)]
+        [MenuItem(Root + "지휘 패널/음성 흉내/Cancel (Castle을 잘못 들음)", true)]
+        [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기 (Knight!)", true)]
         [MenuItem(Root + "지휘 패널/음성 흉내/들은 말 보내기 (Debug Phrase)", true)]
+        [MenuItem(Root + "지휘 패널/마이크/다시 듣기 (왼손 X)", true)]
+        [MenuItem(Root + "지휘 패널/마이크/지금 끊고 보내기", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/퀸", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/나이트", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/룩", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/비숍", true)]
+        [MenuItem(Root + "소리/체크 판 차리기", true)]
+        [MenuItem(Root + "소리/체크메이트 판 차리기", true)]
+        [MenuItem(Root + "소리/룩 a1→a8 두기", true)]
         [MenuItem(Root + "기권", true)]
         [MenuItem(Root + "재대결 (백)", true)]
         [MenuItem(Root + "재대결 (흑)", true)]
@@ -116,6 +152,13 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "상태 출력", true)]
         [MenuItem(Root + "기물 수 출력", true)]
         static bool IsPlaying() { return Application.isPlaying; }
+
+        static Command.WitVoiceInput Mic()
+        {
+            var mic = Object.FindAnyObjectByType<Command.WitVoiceInput>();
+            if (mic == null) Debug.LogWarning("[WizardChess 디버그] 씬에 WitVoiceInput이 없어요");
+            return mic;
+        }
 
         static Command.VoiceCommand Voice()
         {
