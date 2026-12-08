@@ -69,7 +69,9 @@ namespace WizardChess.Command
             if (target.Length == 0 || text.Length == 0) return 0f;
             float dist = SubstringDistance(target, text);
             float score = 1f - dist / target.Length;
-            score -= Penalty(SquareCheck(want, got), SquarePenalty, UnclearPenalty);
+            Heard square = SquareCheck(want, got);
+            if (square == Heard.Unclear && !HasDestination(got)) return 0f;   // 칸을 아예 말하지 않았다 ("Knight to")
+            score -= Penalty(square, SquarePenalty, UnclearPenalty);
             score -= Penalty(PieceCheck(want, got), PiecePenalty, UnclearPenalty);
             score -= Penalty(ActionCheck(want, got), PiecePenalty, 0f);
             return Math.Max(0f, score);
@@ -158,6 +160,19 @@ namespace WizardChess.Command
                 else if (d == bestDist) tie = true;
             }
             return !tie && bestDist <= 1f ? best : null;
+        }
+
+        // 동작(to/takes) 뒤에, 동작이 없으면 기물 뒤에 무슨 말이든 들렸는지. 칸을 못 알아들어도 뭔가 말했으면 발음 탓으로 본다.
+        // "Knight to"처럼 말이 끝나 버렸으면(받아쓰기가 끝을 잘라 먹었을 때도) 칸을 듣지 못한 것이다
+        static bool HasDestination(List<string> got)
+        {
+            int last = -1;
+            for (int k = got.Count - 1; k >= 0; k--)
+                if (got[k] == "to" || got[k] == "takes") { last = k; break; }
+            if (last < 0)
+                for (int k = got.Count - 1; k >= 0; k--)
+                    if (PieceTokens.Contains(got[k])) { last = k; break; }
+            return last < got.Count - 1;
         }
 
         // 받아쓴 문장에서 마지막으로 들린 칸(파일 글자 + 랭크 숫자)의 자리. 그것을 도착 칸으로 본다. 없으면 -1.
