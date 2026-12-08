@@ -5,6 +5,7 @@ using Meta.Voice;
 using Meta.WitAi.Data.Configuration;
 using Meta.WitAi.Requests;
 using Oculus.Voice;
+using Oculus.VoiceSDK.Utilities;
 using UnityEngine;
 using WizardChess.Audio;
 using UnityEngine.InputSystem;
@@ -49,11 +50,14 @@ namespace WizardChess.Command
             public bool Done;        // 처리를 마쳐 더는 조각을 받지 않는다
             public bool Released;    // 말하기 버튼을 뗐다. 떼기 전에는 SDK가 먼저 끝나도 처리하지 않는다 (떼면 확정)
             public string StateKey;  // 듣기 시작할 때의 판·선택 (VoiceCommand.StateKey). 결과가 왔을 때 달라졌으면 버린다
+            public bool Listening;   // SDK가 마이크를 켰다고 알렸다
         }
         Press current;   // 결과를 처리할 때까지 남아 있다. 그동안은 새로 듣지 않는다
         Coroutine pendingStop;   // 버튼을 뗀 뒤 조금 더 듣고 끊기
         /// <summary>듣기를 끝낸 뒤 이 시간(초)이 지나도 결과가 없으면 그 요청을 취소하고 새로 듣는다</summary>
         const float ResultTimeoutSeconds = 10f;
+        /// <summary>버튼을 누르고 이 시간(초) 안에 마이크가 켜지지 않으면 실패로 알린다 (헤드셋에서 조용히 실패하지 않게)</summary>
+        const float StartTimeoutSeconds = 2f;
         readonly ConcurrentQueue<Action> mainThread = new ConcurrentQueue<Action>();
 
         /// <summary>음성 인식을 쓸 수 있는지 (Wit 설정이 있는지)</summary>
@@ -146,7 +150,15 @@ namespace WizardChess.Command
             Debug.Log("[WizardChess] 음성: 듣기 시작");
             if (voice == null)
             {
-                command.SetEngineMessage(notReadyMessage);
+                Fail(notReadyMessage);
+                return;
+            }
+            // 헤드셋에서는 마이크 권한이 있어야 한다. SDK가 시작할 때 묻지만, 거절했거나 창을 놓쳤으면 다시 묻는다
+            if (!MicPermissionsManager.HasMicPermission())
+            {
+                Debug.LogWarning("[WizardChess] 음성: 마이크 권한이 없어 다시 묻습니다");
+                MicPermissionsManager.RequestMicPermission();
+                Fail("마이크 권한을 허용한 뒤 다시 눌러 주세요");
                 return;
             }
             if (pendingStop != null)
@@ -175,7 +187,11 @@ namespace WizardChess.Command
 
             var press = new Press { StateKey = command.StateKey };
             var events = new VoiceServiceRequestEvents();
-            events.OnStartListening.AddListener(_ => OnMain(press, () => command.SetListening(true)));
+            events.OnStartListening.AddListener(_ => OnMain(press, () =>
+            {
+                press.Listening = true;
+                command.SetListening(true);
+            }));
             events.OnStopListening.AddListener(_ => OnMain(press, () =>
             {
                 press.StoppedAt = Mathf.Min(press.StoppedAt, Time.realtimeSinceStartup);   // SDK가 스스로 끊을 때도 (최대 길이, 조용함)
@@ -190,10 +206,29 @@ namespace WizardChess.Command
             press.Request = voice.ActivateImmediately(events);
             if (press.Request == null)
             {
-                command.SetEngineMessage("음성을 시작하지 못했어요 (콘솔 확인)");
+                Fail("음성을 시작하지 못했어요 (콘솔 확인)");
                 return;
             }
             current = press;
+            StartCoroutine(WatchStart(press));
+        }
+
+        // 마이크가 끝내 켜지지 않으면(권한, 마이크 장치, SDK 초기화) 그 요청을 버리고 알린다
+        System.Collections.IEnumerator WatchStart(Press press)
+        {
+            yield return new WaitForSecondsRealtime(StartTimeoutSeconds);
+            if (press != current || press.Listening || press.Completed) yield break;
+            Debug.LogWarning("[WizardChess] 음성: " + StartTimeoutSeconds + "초 안에 마이크가 켜지지 않았습니다 (마이크 권한 "
+                             + (MicPermissionsManager.HasMicPermission() ? "있음" : "없음") + ")");
+            DiscardPress();
+            Fail("마이크를 켜지 못했어요. 잠깐 뒤에 다시 눌러 주세요");
+        }
+
+        // 누른 결과가 실패일 때: 패널이 닫혀 있어도 알 수 있게 소리도 낸다
+        void Fail(string message)
+        {
+            command.SetEngineMessage(message);
+            Sound.Play(SoundIds.Denied);
         }
 
         /// <summary>듣기 끝 (말하기 버튼을 뗀 것과 같다). 그때까지 들은 말을 보낸다</summary>
