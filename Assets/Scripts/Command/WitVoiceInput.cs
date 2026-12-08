@@ -70,6 +70,11 @@ namespace WizardChess.Command
         }
         Press current;   // 결과를 처리할 때까지 남아 있다. 그동안은 새로 듣지 않는다
         string lineKey;  // 지금 떠 있는 영창 문장의 수 (StateKey). null이면 문장이 없다
+        // 문장·StateKey는 판을 복사하고 FEN을 만들어 비싸므로 매 프레임 만들지 않는다.
+        // CommandMode.Changed가 오거나 패널이 열리고 닫힐 때만 다시 본다
+        bool lineDirty = true;
+        bool lastShownOpen;
+        CommandMode mode;
         bool paused;     // 말이 없거나 오류로 듣기를 멈췄다. 왼손 X나 문장 영역을 누르면 다시 듣는다
         int failures;    // 지금 문장에서 연속으로 실패한 횟수
         GameFlow hookedFlow;
@@ -90,6 +95,7 @@ namespace WizardChess.Command
         {
             command = GetComponent<VoiceCommand>();
             panel = GetComponent<CommandPanel>();
+            mode = GetComponent<CommandMode>();
 
             // 기획 #6: 왼손 X = 다시 듣기 (왼손 Y는 패널 열기·닫기)
             relistenAction = new InputAction("VoiceRelisten", InputActionType.Button);
@@ -139,12 +145,17 @@ namespace WizardChess.Command
         {
             relistenAction.performed += OnRelistenPressed;
             relistenAction.Enable();
+            if (mode != null) mode.Changed += MarkLineDirty;
+            lineDirty = true;
         }
+
+        void MarkLineDirty() => lineDirty = true;
 
         void OnDisable()
         {
             relistenAction.performed -= OnRelistenPressed;
             relistenAction.Disable();
+            if (mode != null) mode.Changed -= MarkLineDirty;
             if (hookedFlow != null) { hookedFlow.OnGameStarted -= OnGameStarted; hookedFlow = null; }
             DiscardPress();
             lineKey = null;
@@ -207,19 +218,27 @@ namespace WizardChess.Command
         void UpdateAutoListen()
         {
             if (voice == null) return;
-            bool shown = (panel == null || panel.IsOpen) && command.ExpectedLine.Length > 0;
-            string key = shown ? command.StateKey : null;
-            if (key != lineKey)
+            bool open = panel == null || panel.IsOpen;
+            if (open != lastShownOpen) { lastShownOpen = open; lineDirty = true; }
+            if (lineDirty)
             {
-                lineKey = key;
-                failures = 0;
-                paused = false;
-                if (current != null || voice.Active) DiscardPress();
+                lineDirty = false;
+                string key = open && command.ExpectedLine.Length > 0 ? command.StateKey : null;
+                if (key != lineKey) OnLineChanged(key);
             }
             if (lineKey == null || paused || current != null || voice.Active) return;
             // 권한이 없으면 저절로는 묻지 않는다 (왼손 X로 다시 들을 때 묻는다)
             if (!MicPermissionsManager.HasMicPermission()) { paused = true; return; }
             Listen();
+        }
+
+        // 문장(수)이 바뀌면 실패 횟수와 멈춤을 풀고, 듣던 것은 버린다
+        void OnLineChanged(string key)
+        {
+            lineKey = key;
+            failures = 0;
+            paused = false;
+            if (current != null || voice.Active) DiscardPress();
         }
 
         void OnRelistenPressed(InputAction.CallbackContext _) => StartTalking();
