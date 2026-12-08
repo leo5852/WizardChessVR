@@ -7,12 +7,12 @@ namespace WizardChess.Command
 {
     /// <summary>
     /// 수 하나를 영어 대사로 만들고, 받아쓴 문장이 그 대사와 얼마나 닮았는지 잰다.
-    /// 대사 형식: "Knight takes F3." "Pawn to E8. Queen!" "Castles kingside." "Pawn takes D6. En passant."
+    /// 대사 형식: "Knight takes F3." "Pawn to E8. Queen!" "Castle!" "Pawn takes D6. En passant."
     /// 장군(Check/Checkmate)은 플레이어가 읽지 않는다. 하늘 음성이 알린다 (다른 작업).
     /// Unity에 의존하지 않아서 에디터 밖에서도 테스트할 수 있다.
     /// </summary>
     /// <remarks>
-    /// 비교는 몸통(기물·동작·도착 칸, 캐슬링이면 "Castles kingside")만 본다. 꼬리(En passant)는 읽지 않아도 된다.
+    /// 비교는 몸통(기물·동작·도착 칸, 캐슬링이면 "Castle!")만 본다. 꼬리(En passant)는 읽지 않아도 된다.
     /// 승진 기물은 무엇으로 승진할지 정하는 말이라 따로 FindPromotion으로 찾는다.
     /// 한국 사람이 읽는 영어를 받아쓰므로 발음이 비슷한 낱말(night→knight, see→c, two→2 등)을 같은 말로 보고,
     /// 띄어쓰기를 지운 글자열끼리 편집 거리로 비교한다.
@@ -24,10 +24,11 @@ namespace WizardChess.Command
 
         // ───────────────────────── 대사 만들기 ─────────────────────────
 
-        /// <summary>몸통 대사. 예: "Knight takes F3." "Castles queenside."</summary>
+        /// <summary>몸통 대사. 예: "Knight takes F3." 캐슬링은 방향과 상관없이 "Castle!"</summary>
         public static string Core(Board board, Move move)
         {
-            if (move.IsCastle) return move.ToX > move.FromX ? "Castles kingside." : "Castles queenside.";
+            // 킹사이드·퀸사이드를 나눠 읽게 하면 인식이 어렵다. 패널에서 고른 캐슬링 수를 확정하는 말이라 방향은 말하지 않아도 된다
+            if (move.IsCastle) return "Castle!";
             PieceType type = board[move.FromX, move.FromY].Type;
             bool capture = move.IsEnPassant || !board[move.ToX, move.ToY].IsEmpty;
             return PieceWord(type) + (capture ? " takes " : " to ") + Board.SquareName(move.ToX, move.ToY).ToUpperInvariant() + ".";
@@ -98,14 +99,11 @@ namespace WizardChess.Command
         // 기물을 못 알아들었으면 칸 앞 낱말 중 발음이 그 기물에 가장 가까운 것이 있는지 본다 ("palm" → pawn)
         static Heard PieceCheck(List<string> want, List<string> got)
         {
-            if (want.Count > 0 && want[0] == "castles")
+            if (want.Count > 0 && want[0] == "castle")
             {
-                // 캐슬링은 방향(king/queen)이 기물 자리다. 반대쪽만 들렸으면 다른 수
-                // "kingside"처럼 붙여 쓴 것도 있어 이어 붙인 글자열에서 찾는다
-                string wantText = Compact(want), gotText = Compact(got);
-                string side = wantText.Contains("king") ? "king" : "queen";
-                string otherSide = side == "king" ? "queen" : "king";
-                return gotText.Contains(side) ? Heard.Same : gotText.Contains(otherSide) ? Heard.Other : Heard.Unclear;
+                // 캐슬링 대사에는 기물·칸이 없다. 기물과 칸을 말했으면 다른 수를 읽은 것이다
+                if (LastSquare(got) >= 0) return Heard.Other;
+                return Heard.Same;
             }
             if (want.Count == 0 || !PieceTokens.Contains(want[0])) return Heard.Same;
             int end = LastSquare(got);
@@ -229,18 +227,6 @@ namespace WizardChess.Command
             return PieceType.None;
         }
 
-        static readonly HashSet<string> CancelWords = new HashSet<string>
-        {
-            "cancel", "canceled", "cancelled", "cancels", "council", "counsel", "stop", "undo", "nope",
-        };
-
-        /// <summary>취소 낱말("Cancel", "Stop", "Undo")이 들어 있는지</summary>
-        public static bool IsCancel(string heard)
-        {
-            foreach (string t in Tokens(heard)) if (CancelWords.Contains(t)) return true;
-            return false;
-        }
-
         // 발음이 비슷해 잘못 받아쓰기 쉬운 낱말 → 대사의 낱말
         static readonly Dictionary<string, string> Words = new Dictionary<string, string>
         {
@@ -253,7 +239,12 @@ namespace WizardChess.Command
             { "pun", "pawn" }, { "pan", "pawn" }, { "phone", "pawn" }, { "fawn", "pawn" }, { "pong", "pawn" }, { "pound", "pawn" }, { "born", "pawn" }, { "upon", "pawn" },
             { "palm", "pawn" }, { "prone", "pawn" }, { "want", "pawn" }, { "pone", "pawn" }, { "pawned", "pawn" }, { "bone", "pawn" }, { "fun", "pawn" },
             { "take", "takes" }, { "took", "takes" }, { "taking", "takes" }, { "taken", "takes" }, { "tex", "takes" }, { "tax", "takes" }, { "tick", "takes" },
-            { "castle", "castles" }, { "castling", "castles" }, { "cassel", "castles" }, { "castel", "castles" }, { "castile", "castles" },
+            { "castles", "castle" }, { "castled", "castle" }, { "castle's", "castle" }, { "castling", "castle" },
+            { "cassel", "castle" }, { "castel", "castle" }, { "castile", "castle" }, { "kassel", "castle" }, { "cassle", "castle" },
+            { "kastle", "castle" }, { "castell", "castle" }, { "castel's", "castle" }, { "casl", "castle" }, { "kasl", "castle" }, { "hassle", "castle" },
+            // "Castle!"을 Cancel로 자주 받아쓴다. 음성 취소는 없앴으니 castle로 본다
+            { "cancel", "castle" }, { "cancels", "castle" }, { "canceled", "castle" }, { "cancelled", "castle" },
+            { "council", "castle" }, { "counsel", "castle" }, { "castro", "castle" }, { "parcel", "castle" },
             { "sides", "side" }, { "site", "side" }, { "sight", "side" },
         };
 

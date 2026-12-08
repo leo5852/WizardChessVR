@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
+using WizardChess.Audio;
 using WizardChess.Core;
 using WizardChess.UI;
 
@@ -395,11 +396,11 @@ namespace WizardChess.Command
             // 지난 결과는 같은 대사를 읽던 중이었거나 읽을 대사가 없을 때만 보여 준다 (새 수 밑에 지난 "확정"이 남지 않게)
             else if (voice.HasHeard && (expected.Length == 0 || voice.LastLine == expected))
             {
-                string color = voice.LastResult == VoiceResult.Confirmed || voice.LastResult == VoiceResult.Cancelled ? "#9FD8FF" : "#FFB36E";
+                string color = voice.LastResult == VoiceResult.Confirmed ? "#9FD8FF" : "#FFB36E";
                 status = "<size=80%>\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color></size>";
             }
             else if (expected.Length > 0)
-                status = "<size=80%>왼손 Y 누른 채 읽기 · \"Cancel\" 취소</size>";
+                status = "<size=80%>왼손 Y 누른 채 읽기</size>";
             else
                 status = "<size=85%>수를 고르면 읽을 대사가 나와요\n왼손 Y 누른 채 읽기</size>";
 
@@ -605,6 +606,8 @@ namespace WizardChess.Command
                     v.Square.raycastTarget = true;
 
                     var button = v.Square.gameObject.AddComponent<Button>();
+
+                    button.onClick.AddListener(Sound.Click);
                     button.targetGraphic = v.Square;
                     var colors = button.colors;
                     colors.highlightedColor = new Color(0.85f, 0.85f, 0.85f);
@@ -672,6 +675,7 @@ namespace WizardChess.Command
             Stretch(dim.rectTransform);
             dim.raycastTarget = true;
             var dimButton = dim.gameObject.AddComponent<Button>();
+            dimButton.onClick.AddListener(Sound.Click);
             dimButton.transition = Selectable.Transition.None;
             dimButton.navigation = new Navigation { mode = Navigation.Mode.None };
             dimButton.onClick.AddListener(() => mode.CancelPromotion());
@@ -695,6 +699,8 @@ namespace WizardChess.Command
                 v.Square.raycastTarget = true;
 
                 var button = v.Square.gameObject.AddComponent<Button>();
+
+                button.onClick.AddListener(Sound.Click);
                 button.targetGraphic = v.Square;
                 var colors = button.colors;
                 colors.normalColor = new Color(1f, 1f, 1f, 0f);
@@ -776,6 +782,7 @@ namespace WizardChess.Command
             var img = NewRounded(name, parent, color, ButtonRadius);
             img.raycastTarget = true;
             var button = img.gameObject.AddComponent<Button>();
+            button.onClick.AddListener(Sound.Click);
             button.targetGraphic = img;
             var colors = button.colors;
             colors.disabledColor = new Color(0.5f, 0.5f, 0.5f, 0.5f);

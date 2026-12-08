@@ -12,13 +12,12 @@ namespace WizardChess.Command
         /// <summary>지금은 할 수 없음 (내 차례가 아님, 대기 수가 없음 등)</summary>
         NotNow,
         Confirmed,
-        Cancelled,
         /// <summary>승진할 칸인데 승진 기물을 말하지 않음</summary>
         NeedPromotion,
     }
 
     /// <summary>
-    /// 음성 인식이 돌려준 문장으로 대기 수를 확정하거나 취소한다.
+    /// 음성 인식이 돌려준 문장으로 대기 수를 확정한다.
     /// 인식 엔진과는 떨어져 있어서, 어떤 엔진이든 받아쓴 문장을 HandleTranscript에 넘기기만 하면 된다.
     /// 엔진은 듣는 중 상태·중간 받아쓰기·오류도 여기로 알려 화면이 한곳만 보게 한다 (예: WitVoiceInput).
     /// </summary>
@@ -26,7 +25,7 @@ namespace WizardChess.Command
     /// <para>확정할 수는 이미 정해져 있으니, 그 수의 영어 대사(ExpectedLine, 예: "Knight takes F3.")를 보여 주고
     /// 받아쓴 문장이 그 대사와 충분히 닮았는지만 본다. 비교는 VoiceLines가 한다.</para>
     /// <para>승진할 칸이면 대사 끝의 기물("Queen!")로 승진 기물을 고르고 확정한다.</para>
-    /// <para>"Cancel" "Stop" "Undo"가 들리면 대사보다 먼저 취소한다. 잘못 들은 확정보다 잘못 들은 취소가 덜 위험하다.</para>
+    /// <para>음성으로는 취소하지 않는다. "Castle!"을 "Cancel"로 자주 잘못 들어서 뺐다. 취소는 패널의 취소 버튼으로 한다.</para>
     /// </remarks>
     [RequireComponent(typeof(CommandMode))]
     public class VoiceCommand : MonoBehaviour
@@ -52,6 +51,11 @@ namespace WizardChess.Command
         public bool HasHeard { get; private set; }
         /// <summary>마지막 문장을 들을 때 읽어야 했던 대사. 화면이 지난 결과를 지금 대사 밑에 보여도 되는지 가린다</summary>
         public string LastLine { get; private set; } = "";
+        /// <summary>
+        /// 영창으로 수를 확정하는 중이면 true. 확정하는 동안 GameFlow.OnMoveDecided가 불리므로,
+        /// 그 안에서 이 값을 보면 "플레이어가 말로 둔 수"인지 알 수 있다 (하늘 음성이 그 수를 따라 읽는다)
+        /// </summary>
+        public bool IsConfirmingBySpeech { get; private set; }
         /// <summary>마이크로 듣는 중인지</summary>
         public bool IsListening { get; private set; }
         /// <summary>듣는 중에 받아쓴 중간 문장</summary>
@@ -151,15 +155,6 @@ namespace WizardChess.Command
             if (VoiceLines.Tokens(phrase).Count == 0) return VoiceResult.NotUnderstood;
             if (!mode.Flow.IsPlayerTurn) return VoiceResult.NotNow;
 
-            if (VoiceLines.IsCancel(phrase))
-            {
-                // 승진 고르는 중이면 승진 고르기만 그만두고, 아니면 전부 푼다 (패널의 덮개·취소 버튼과 같은 순서)
-                if (mode.IsChoosingPromotion) { mode.CancelPromotion(); return VoiceResult.Cancelled; }
-                if (!mode.HasSelection && !mode.PendingMove.HasValue) return VoiceResult.NotNow;
-                mode.Cancel();
-                return VoiceResult.Cancelled;
-            }
-
             Move? expected = ExpectedMove(out bool choosing);
             if (!expected.HasValue) return VoiceResult.NotNow;
 
@@ -182,7 +177,9 @@ namespace WizardChess.Command
                     if (!mode.ChoosePromotion(piece)) return VoiceResult.NotNow;
                 }
             }
-            return mode.Confirm() ? VoiceResult.Confirmed : VoiceResult.NotNow;
+            IsConfirmingBySpeech = true;
+            try { return mode.Confirm() ? VoiceResult.Confirmed : VoiceResult.NotNow; }
+            finally { IsConfirmingBySpeech = false; }
         }
 
         /// <summary>결과를 사람이 읽는 짧은 말로</summary>
@@ -191,7 +188,6 @@ namespace WizardChess.Command
             switch (result)
             {
                 case VoiceResult.Confirmed: return "확정";
-                case VoiceResult.Cancelled: return "취소";
                 case VoiceResult.NeedPromotion: return "승진 기물도 읽어 주세요 (예: Queen!)";
                 case VoiceResult.NotNow: return "지금은 할 수 없음";
                 default: return "대사와 달라요. 다시 읽어 주세요";
