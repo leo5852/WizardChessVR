@@ -33,8 +33,11 @@ namespace WizardChess.Command
         [SerializeField] WitConfiguration witConfiguration;
         [Tooltip("문장이 뜬 뒤 이 시간(초) 동안 말이 없으면 듣기를 멈춘다")]
         [SerializeField] float listenSeconds = 8f;
-        [Tooltip("말이 들린 뒤 이 시간(초) 동안 새 말이 없으면 다 말한 것으로 보고 보낸다. 너무 짧으면 말끝(\"F3\")이 잘린다")]
+        [Tooltip("말소리가 들린 뒤 마이크가 이 시간(초) 동안 조용하면 다 말한 것으로 보고 보낸다. 너무 짧으면 말끝(\"F3\")이 잘린다")]
         [SerializeField] float endOfSpeechSeconds = 1.2f;
+        [Tooltip("마이크 소리 크기(0~1, 순간 최대값)가 이 값을 넘으면 말하는 중으로 본다. 끝날 때마다 로그에 남는 최대·바닥 크기를 보고 맞춘다")]
+        [Range(0.001f, 0.5f)]
+        [SerializeField] float speechLevel = 0.02f;
         [Tooltip("같은 문장에서 이만큼 연속 실패하면 영창 없이 진행한다")]
         [SerializeField] int autoProceedAfterFailures = 3;
 
@@ -56,7 +59,9 @@ namespace WizardChess.Command
             // Wit는 한 번 말한 것을 "Knight to" / "F3"처럼 여러 조각의 확정본으로 보낼 수 있다. 요청이 끝날 때 모아서 처리한다.
             public readonly System.Text.StringBuilder Heard = new System.Text.StringBuilder();
             public float StartedAt;
-            public float LastHeardAt = -1f;            // 마지막으로 받아쓰기가 온 시각 (말이 끝났는지 본다)
+            public float LastHeardAt = -1f;            // 마지막으로 받아쓰기가 온 시각
+            public float LastLoudAt = -1f;             // 마이크 소리가 speechLevel을 넘은 마지막 시각 (말이 끝났는지 본다)
+            public float PeakLevel, FloorLevel = 1f;   // 이번에 들은 마이크 크기의 최대·최소 (speechLevel 맞추기용 로그)
             public float StoppedAt = float.MaxValue;   // 듣기를 끝낸 시각 (결과가 끝내 오지 않을 때 풀어 주려고)
             public bool Listening;   // SDK가 마이크를 켰다고 알렸다
             public bool Completed;   // SDK가 끝났다고 알렸다
@@ -112,13 +117,14 @@ namespace WizardChess.Command
             go.SetActive(false);
             go.transform.SetParent(transform, false);
             voice = go.AddComponent<AppVoiceExperience>();
+            voice.VoiceEvents.OnMicLevelChanged.AddListener(OnMicLevel);
             voice.RuntimeConfiguration = new WitRuntimeConfiguration
             {
                 witConfiguration = witConfiguration,
-                // 말이 없을 때 SDK가 먼저 끊지 않게 한다. 언제 끊을지는 WatchSpeech가 정한다
-                minKeepAliveTimeInSeconds = Mathf.Min(20f, listenSeconds + 1f),
-                minTranscriptionKeepAliveTimeInSeconds = Mathf.Min(20f, endOfSpeechSeconds + 1f),
-                maxRecordingTime = 20f,
+                // SDK가 조용함이나 받아쓰기 간격으로 먼저 끊지 않게 한다. 언제 끊을지는 WatchSpeech가 마이크 크기로 정한다
+                minKeepAliveTimeInSeconds = MaxListenSeconds + 2f,
+                minTranscriptionKeepAliveTimeInSeconds = MaxListenSeconds + 2f,
+                maxRecordingTime = MaxListenSeconds + 2f,
             };
             go.SetActive(true);   // 이때 SDK가 마이크 권한을 묻는다
         }
@@ -157,7 +163,21 @@ namespace WizardChess.Command
             if (command != null && command.IsListening) command.SetListening(false);
         }
 
-        void OnDestroy() => relistenAction?.Dispose();
+        void OnDestroy()
+        {
+            relistenAction?.Dispose();
+            if (voice != null) voice.VoiceEvents.OnMicLevelChanged.RemoveListener(OnMicLevel);
+        }
+
+        // 마이크 크기 (SDK가 프레임마다 한 번, 메인 스레드에서 부른다). 받아쓰기는 늦게 올 수 있어 말이 끝났는지는 이것으로 본다
+        void OnMicLevel(float level)
+        {
+            Press p = current;
+            if (p == null || p.Completed || p.StoppedAt != float.MaxValue) return;
+            p.PeakLevel = Mathf.Max(p.PeakLevel, level);
+            p.FloorLevel = Mathf.Min(p.FloorLevel, level);
+            if (level >= speechLevel) p.LastLoudAt = Time.realtimeSinceStartup;
+        }
 
         void Update()
         {
@@ -290,15 +310,19 @@ namespace WizardChess.Command
             Fail("마이크를 켜지 못했어요. 왼손 X로 다시 들어 주세요");
         }
 
-        // 언제 끊을지: 말이 없으면 listenSeconds 뒤, 말이 들렸으면 말이 끝나고 endOfSpeechSeconds 뒤
+        // 언제 끊을지 (받아쓰기가 오는 간격이 아니라 마이크 크기로 본다. 받아쓰기가 늦게 와도 말하는 중에 끊지 않게):
+        // - 받아쓴 말이 있으면: 마이크가 endOfSpeechSeconds 동안 조용해진 뒤 보낸다
+        // - 아직 받아쓴 말이 없으면: 마지막 큰 소리(또는 시작)부터 listenSeconds 뒤 멈춘다.
+        //   듣기 시작 소리 같은 짧은 소리만으로 "말이 끝났다"고 보지 않고, 늦게 말하기 시작해도 기다린다
         System.Collections.IEnumerator WatchSpeech(Press press)
         {
             while (press == current && !press.Completed && press.StoppedAt == float.MaxValue)
             {
                 float now = Time.realtimeSinceStartup;
-                bool heard = press.LastHeardAt > 0f;
-                if ((!heard && now - press.StartedAt > listenSeconds)
-                    || (heard && now - press.LastHeardAt > endOfSpeechSeconds)
+                bool hasWords = press.LastHeardAt > 0f;
+                float lastSound = Mathf.Max(press.LastLoudAt, press.LastHeardAt);
+                if ((hasWords && now - lastSound > endOfSpeechSeconds)
+                    || (!hasWords && now - Mathf.Max(press.StartedAt, press.LastLoudAt) > listenSeconds)
                     || now - press.StartedAt > MaxListenSeconds)
                 {
                     StopListening(press);
@@ -310,6 +334,9 @@ namespace WizardChess.Command
 
         void StopListening(Press press)
         {
+            if (press.StoppedAt == float.MaxValue)
+                Debug.Log("[WizardChess] 음성: 듣기 끝 (" + (Time.realtimeSinceStartup - press.StartedAt).ToString("0.0") + "초, 마이크 최대 "
+                          + press.PeakLevel.ToString("0.000") + " · 바닥 " + press.FloorLevel.ToString("0.000") + ", 기준 " + speechLevel.ToString("0.000") + ")");
             press.StoppedAt = Mathf.Min(press.StoppedAt, Time.realtimeSinceStartup);
             if (voice != null && voice.Active) voice.Deactivate();
         }

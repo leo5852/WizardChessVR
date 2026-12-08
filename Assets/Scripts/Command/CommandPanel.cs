@@ -466,6 +466,14 @@ namespace WizardChess.Command
             mode.ClickSquare(x, y);
         }
 
+        // 영창 없이 진행: 승진 기물을 고르는 중이면 문장대로 퀸으로 승진하고 확정한다 (VoiceCommand가 없어도 같게)
+        void ProceedWithoutChant()
+        {
+            if (voice != null) { voice.ProceedWithoutChant(); return; }
+            if (mode.IsChoosingPromotion && !mode.ChoosePromotion(PieceType.Queen)) return;
+            mode.Confirm();
+        }
+
         void OnResignClicked()
         {
             // 만료 처리는 패널이 열린 동안의 Update에만 있으므로 여기서 기한을 직접 본다
@@ -589,7 +597,7 @@ namespace WizardChess.Command
             // 영창 문장이 뜨면 늘 함께 보인다. 누르면 영창에 성공한 것과 똑같이 확정된다 (기획 #6)
             confirmButton = NewButton("Confirm", root, "영창 없이 진행", new Color(0.2f, 0.5f, 0.85f), 26, out _);
             PlaceTop((RectTransform)confirmButton.transform, FrameTop + 160, ButtonWidth, 80, ColumnX);
-            confirmButton.onClick.AddListener(() => { if (voice != null) voice.ProceedWithoutChant(); else mode.Confirm(); });
+            confirmButton.onClick.AddListener(ProceedWithoutChant);
             cancelButton = NewButton("Cancel", root, "취소", new Color(0.35f, 0.33f, 0.31f), 26, out _);
             PlaceTop((RectTransform)cancelButton.transform, FrameTop + 252, ButtonWidth, 54, ColumnX);
             cancelButton.onClick.AddListener(() => mode.Cancel());
@@ -660,8 +668,10 @@ namespace WizardChess.Command
                 var f = fileLabels[i].rectTransform;
                 f.anchorMin = f.anchorMax = new Vector2(0, 1);
                 f.pivot = new Vector2(0.5f, 1f);
-                f.sizeDelta = new Vector2(Cell, 22);
-                f.anchoredPosition = new Vector2(i * Cell + Cell / 2f, -BoardSize - 3f);
+                // 보드 아래 여백(약 28px)에 a~h를 적는다. 칸이 글꼴보다 낮으면 TMP가 글자를 통째로 숨기므로 넘쳐도 그리게 둔다
+                f.sizeDelta = new Vector2(Cell, 26);
+                f.anchoredPosition = new Vector2(i * Cell + Cell / 2f, -BoardSize - 1f);
+                fileLabels[i].overflowMode = TextOverflowModes.Overflow;
 
                 rankLabels[i] = NewText("Rank" + i, board, 18, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.6f));
                 var rr = rankLabels[i].rectTransform;
@@ -669,6 +679,7 @@ namespace WizardChess.Command
                 rr.pivot = new Vector2(1f, 0.5f);
                 rr.sizeDelta = new Vector2(22, Cell);
                 rr.anchoredPosition = new Vector2(-5f, -i * Cell - Cell / 2f);
+                rankLabels[i].overflowMode = TextOverflowModes.Overflow;
             }
 
             BuildPromotionPicker(board);
