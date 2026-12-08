@@ -140,7 +140,7 @@ namespace WizardChess.Command
         void OnEnable()
         {
             mode.Changed += MarkDirty;
-            if (voice != null) voice.Heard += OnVoiceHeard;
+            if (voice != null) { voice.Heard += OnVoiceHeard; voice.StateChanged += MarkDirty; }
             toggleAction.performed += OnToggle;
             toggleAction.Enable();
         }
@@ -148,7 +148,7 @@ namespace WizardChess.Command
         void OnDisable()
         {
             mode.Changed -= MarkDirty;
-            if (voice != null) voice.Heard -= OnVoiceHeard;
+            if (voice != null) { voice.Heard -= OnVoiceHeard; voice.StateChanged -= MarkDirty; }
             toggleAction.performed -= OnToggle;
             toggleAction.Disable();
         }
@@ -384,9 +384,29 @@ namespace WizardChess.Command
         string VoiceLine()
         {
             if (voice == null) return "";
-            if (!voice.HasHeard) return "<size=85%>\"확정\" \"취소\" \"퀸으로 확정\"</size>";
-            string color = voice.LastResult == VoiceResult.NotUnderstood || voice.LastResult == VoiceResult.NotNow ? "#FFB36E" : "#9FD8FF";
-            return "\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color>";
+            string expected = voice.ExpectedLine;
+
+            // 아랫줄: 듣는 중 > 엔진 알림 > 지난 결과 > 안내 순. 읽을 대사는 듣는 중에도 윗줄에 남긴다 (보면서 읽어야 하니까)
+            string status;
+            if (voice.IsListening)
+                status = "<color=#9FD8FF>듣는 중…</color>" + (voice.PartialPhrase.Length > 0 ? "\n<size=80%>\"" + voice.PartialPhrase + "\"</size>" : "");
+            else if (voice.EngineMessage.Length > 0)
+                status = "<size=80%><color=#FFB36E>" + voice.EngineMessage + "</color></size>";
+            // 지난 결과는 같은 대사를 읽던 중이었거나 읽을 대사가 없을 때만 보여 준다 (새 수 밑에 지난 "확정"이 남지 않게)
+            else if (voice.HasHeard && (expected.Length == 0 || voice.LastLine == expected))
+            {
+                string color = voice.LastResult == VoiceResult.Confirmed || voice.LastResult == VoiceResult.Cancelled ? "#9FD8FF" : "#FFB36E";
+                status = "<size=80%>\"" + voice.LastPhrase + "\"\n<color=" + color + ">→ " + VoiceCommand.Describe(voice.LastResult) + "</color></size>";
+            }
+            else if (expected.Length > 0)
+                status = "<size=80%>왼손 Y 누른 채 읽기 · \"Cancel\" 취소</size>";
+            else
+                status = "<size=85%>수를 고르면 읽을 대사가 나와요\n왼손 Y 누른 채 읽기</size>";
+
+            if (expected.Length == 0) return status;
+            string line = "<color=#FFE08A><b>" + expected + "</b></color>";
+            if (voice.ExpectsPromotionPiece) line += "\n<size=75%>끝 기물: Queen · Knight · Rook · Bishop</size>";
+            return line + "\n" + status;
         }
 
         static Vector2Int FindKing(GameFlow flow, PieceColor color)
@@ -514,9 +534,9 @@ namespace WizardChess.Command
                 voiceHeader.text = "음성";
                 PlaceTop(voiceHeader.rectTransform, FrameTop + 300, ButtonWidth, 28, -ColumnX);
 
-                voiceText = NewText("Voice", root, 22, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.85f));
+                voiceText = NewText("Voice", root, 21, TextAlignmentOptions.Top, new Color(1f, 1f, 1f, 0.85f));
                 voiceText.textWrappingMode = TextWrappingModes.Normal;
-                PlaceTop(voiceText.rectTransform, FrameTop + 334, ButtonWidth, 80, -ColumnX);
+                PlaceTop(voiceText.rectTransform, FrameTop + 334, ButtonWidth, 160, -ColumnX);
             }
 
             var hint = NewText("Hint", root, 18, TextAlignmentOptions.Center, new Color(1f, 1f, 1f, 0.4f));
