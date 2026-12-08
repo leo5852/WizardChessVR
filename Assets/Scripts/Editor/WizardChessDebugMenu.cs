@@ -108,10 +108,10 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기 (Knight!)", false, 102)]
         static void VoiceReadLineKnight() { Voice()?.DebugReadLine(Core.PieceType.Knight); }
 
-        [MenuItem(Root + "지휘 패널/마이크/듣기 시작", false, 130)]
+        [MenuItem(Root + "지휘 패널/마이크/다시 듣기 (왼손 X)", false, 130)]
         static void MicStart() { Mic()?.StartTalking(); }
 
-        [MenuItem(Root + "지휘 패널/마이크/듣기 끝 (보내기)", false, 131)]
+        [MenuItem(Root + "지휘 패널/마이크/지금 끊고 보내기", false, 131)]
         static void MicStop() { Mic()?.StopTalking(); }
 
         [MenuItem(Root + "지휘 패널/음성 흉내/들은 말 보내기 (Debug Phrase)", false, 120)]
@@ -135,8 +135,8 @@ namespace WizardChess.EditorTools
         [MenuItem(Root + "지휘 패널/음성 흉내/Cancel (Castle을 잘못 들음)", true)]
         [MenuItem(Root + "지휘 패널/음성 흉내/대사 읽기 (Knight!)", true)]
         [MenuItem(Root + "지휘 패널/음성 흉내/들은 말 보내기 (Debug Phrase)", true)]
-        [MenuItem(Root + "지휘 패널/마이크/듣기 시작", true)]
-        [MenuItem(Root + "지휘 패널/마이크/듣기 끝 (보내기)", true)]
+        [MenuItem(Root + "지휘 패널/마이크/다시 듣기 (왼손 X)", true)]
+        [MenuItem(Root + "지휘 패널/마이크/지금 끊고 보내기", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/퀸", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/나이트", true)]
         [MenuItem(Root + "지휘 패널/승진 고르기/룩", true)]
