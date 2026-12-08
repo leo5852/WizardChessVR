@@ -62,7 +62,7 @@ namespace WizardChess.Command
         void Awake() => mode = GetComponent<CommandMode>();
 
         /// <summary>
-        /// 지금 읽을 대사. 대기 수가 있으면 그 수 전체 대사(예: "Pawn takes D6. En passant. Check."),
+        /// 지금 읽을 대사. 대기 수가 있으면 그 수 전체 대사(예: "Pawn takes D6. En passant."),
         /// 승진 기물을 고르는 중이면 몸통과 기물 자리(예: "Pawn to E8. Queen!"). 읽을 게 없으면 "".
         /// </summary>
         public string ExpectedLine
