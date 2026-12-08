@@ -1,0 +1,171 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using WizardChess.Core;
+
+namespace WizardChess.Player
+{
+    /// <summary>
+    /// 본인 이동 모드 (기획 #3): 탑승한 기물은 실제로 걸어서 옮기고, 원하는 칸에 서서 오른손 A로 확인한다.
+    /// </summary>
+    /// <remarks>
+    /// <para>걸어간 경로는 상관없고, A를 누른 순간 머리 바로 아래 칸만 수로 본다. 걷기를 대신하는 입력은 없다.</para>
+    /// <para>바닥 표시: 갈 수 있는 빈 칸 = 회색 점, 잡을 수 있는 칸 = 회색 링, 지금 서 있는 칸 = 검은 테두리,
+    /// 탑승 기물 칸 = 파란 칸(걸어가 있으면 "내 자리").</para>
+    /// <para>피드백: 갈 수 있는 칸 → 수 확정(오른손 중 진동). 갈 수 없는 칸 → "갈 수 없는 칸" + 짧게 두 번 진동.
+    /// 보드 밖 → 기권 확인(확인 창은 HUD 담당과 연결 예정, 지금은 안내만).</para>
+    /// </remarks>
+    public class WalkMoveInput : MonoBehaviour
+    {
+        [SerializeField] PlayerBoarding boarding;
+
+        const string LegalDots = "walk-dots";
+        const string LegalRings = "walk-rings";
+        const string Stand = "walk-stand";
+        const string SeatLabel = "seat";
+
+        InputAction confirm;
+        readonly List<Move> legal = new List<Move>();
+        int legalKeyX = -1, legalKeyY = -1, legalKeyMove = -1;
+        Vector2Int? lastStand;
+        bool showing;
+        bool offBoardWarned;
+
+        void Awake()
+        {
+            if (boarding == null) boarding = GetComponent<PlayerBoarding>();
+            if (boarding == null) boarding = FindAnyObjectByType<PlayerBoarding>();
+            confirm = PlayerButtons.CreateA("WalkConfirm");
+        }
+
+        void OnEnable() { confirm.Enable(); }
+
+        void OnDisable()
+        {
+            confirm.Disable();
+            HideAll();
+        }
+
+        void OnDestroy() { confirm.Dispose(); }
+
+        void Update()
+        {
+            GameFlow flow = boarding != null ? boarding.Flow : null;
+            if (flow == null || !boarding.IsBoarded || boarding.IsTransitioning || boarding.IsSelecting || !flow.IsPlayerTurn
+                || boarding.Head == null || !boarding.Geometry.IsValid)
+            {
+                HideAll();
+                return;
+            }
+
+            RefreshLegal(flow);
+            BoardGeometry geo = boarding.Geometry;
+            var seat = new Vector2Int(boarding.BoardedX, boarding.BoardedY);
+
+            // 지금 서 있는 칸 = 머리 바로 아래 칸 (경계에서는 더 가까운 칸)
+            bool onBoard = geo.TryWorldToSquare(boarding.Head.position, out int x, out int y);
+            Vector2Int? stand = onBoard ? new Vector2Int(x, y) : (Vector2Int?)null;
+
+            if (!showing || stand != lastStand)
+            {
+                if (stand.HasValue) boarding.Markers.Set(Stand, stand.Value, MarkKind.Border);
+                else boarding.Markers.Clear(Stand);
+
+                // 확인 전에 다른 칸에 가 있으면 원래 칸에 "내 자리" 표시
+                if (stand.HasValue && stand.Value == seat) boarding.Markers.ClearLabel(SeatLabel);
+                else boarding.Markers.SetLabel(SeatLabel, seat, "내 자리");
+                lastStand = stand;
+            }
+            showing = true;
+
+            // 보드 밖으로 나감 → 기권 확인 (확인 창 연결 전까지는 안내만)
+            if (!onBoard)
+            {
+                if (!offBoardWarned && boarding.Hint != null)
+                    boarding.Hint.Show("보드 밖입니다. 보드 안으로 돌아오세요", 0f, HintStyle.Task);
+                offBoardWarned = true;
+            }
+            else if (offBoardWarned)
+            {
+                offBoardWarned = false;
+                if (boarding.Hint != null) boarding.Hint.Hide();
+            }
+
+            if (confirm.WasPressedThisFrame()) Confirm(flow, stand, seat);
+        }
+
+        void Confirm(GameFlow flow, Vector2Int? stand, Vector2Int seat)
+        {
+            if (!stand.HasValue || stand.Value == seat)
+            {
+                Reject(stand.HasValue ? "지금 서 있는 칸이 내 자리예요" : "보드 밖입니다");
+                return;
+            }
+
+            if (legal.Count == 0)
+            {
+                Reject("지금 탄 기물은 움직일 수 없다");   // 핀이나 막힘 (기획 #2 엣지 케이스)
+                return;
+            }
+
+            foreach (Move m in legal)
+            {
+                // 승진은 폰만 하고 폰에는 탈 수 없으므로 실제로는 해당 없음
+                if (m.ToX != stand.Value.x || m.ToY != stand.Value.y) continue;
+                if (m.Promotion != PieceType.None && m.Promotion != PieceType.Queen) continue;
+                if (flow.TrySubmitPlayerMove(m))
+                {
+                    HideAll();
+                    PlayerHaptics.Pulse(true, PlayerHaptics.Medium, 0.08f);   // 수 확정: 오른손 중, 짧게
+                }
+                return;
+            }
+            Reject("갈 수 없는 칸");
+        }
+
+        void Reject(string message)
+        {
+            if (boarding.Hint != null) boarding.Hint.Show(message, 1f, HintStyle.Muted);
+            PlayerHaptics.Error();
+        }
+
+        /// <summary>내 탑승 기물의 합법수와 바닥 점·링. 수가 바뀌거나 탑승 칸이 바뀔 때만 다시 계산한다.</summary>
+        void RefreshLegal(GameFlow flow)
+        {
+            int moveKey = flow.FullmoveNumber * 2 + (flow.SideToMove == PieceColor.White ? 0 : 1);
+            if (showing && legalKeyX == boarding.BoardedX && legalKeyY == boarding.BoardedY && legalKeyMove == moveKey) return;
+            legalKeyX = boarding.BoardedX;
+            legalKeyY = boarding.BoardedY;
+            legalKeyMove = moveKey;
+
+            legal.Clear();
+            legal.AddRange(flow.GetLegalMovesFrom(boarding.BoardedX, boarding.BoardedY));
+
+            var dots = new List<Vector2Int>();
+            var rings = new List<Vector2Int>();
+            foreach (Move m in legal)
+            {
+                var sq = new Vector2Int(m.ToX, m.ToY);
+                bool capture = m.IsEnPassant || !flow.GetPiece(m.ToX, m.ToY).IsEmpty;
+                (capture ? rings : dots).Add(sq);
+            }
+            boarding.Markers.Set(LegalDots, dots, MarkKind.Dot);
+            boarding.Markers.Set(LegalRings, rings, MarkKind.Ring);
+        }
+
+        void HideAll()
+        {
+            if (!showing) return;
+            showing = false;
+            lastStand = null;
+            legalKeyX = legalKeyY = legalKeyMove = -1;
+            if (boarding == null || boarding.Markers == null) return;
+            boarding.Markers.Clear(LegalDots);
+            boarding.Markers.Clear(LegalRings);
+            boarding.Markers.Clear(Stand);
+            boarding.Markers.ClearLabel(SeatLabel);
+            if (offBoardWarned && boarding.Hint != null) boarding.Hint.Hide();
+            offBoardWarned = false;
+        }
+    }
+}
