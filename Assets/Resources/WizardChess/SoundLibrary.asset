@@ -15,111 +15,111 @@ MonoBehaviour:
   entries:
   - id: LB
     note: "대기 공간 BGM (타이틀·대국 설정·결과), 루프 - The Wizard's Hideaway"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: b4c52bfbb77964d08888977ab7d5e64b, type: 3}
     volume: 0.8
     spatial: 0
   - id: GM
     note: "대국 중 BGM, 루프, 영창 듣는 동안 작게 - Cello"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 13e0130754ff04a45b49b94c50cd6c25, type: 3}
     volume: 0.8
     spatial: 0
   - id: UI-01
     note: "버튼 클릭 (메뉴, 지휘 패널, 확인) - Click Button UI"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: fcd0b4501baed45d49119255597112c3, type: 3}
     volume: 1
     spatial: 0
   - id: CH-01
     note: "이동 (미끄러지기) - Big Metal Object Slide"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 8c2995a4c9dff48409bc5894e2262161, type: 3}
     volume: 1
     spatial: 1
   - id: CH-02
     note: "이동 (나이트, 캐슬링 룩 - 착지) - Monster Footstep 12643"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 666f8c21f92b14332902a2e0188ceb15, type: 3}
     volume: 1
     spatial: 1
   - id: CH-03
     note: "체크 - Drum Hit"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: d3b5a893ea590423e963dc4dccf0c38a, type: 3}
     volume: 1
     spatial: 0
   - id: CH-04
     note: "캐슬링 - Castle Door Close"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 083b75f39a64e40d3b3c61a919e3e677, type: 3}
     volume: 1
     spatial: 1
   - id: CH-05
     note: "프로모션 - Stunning Magic"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 97c48de7d96dd424a9e6bf9f7c07d75b, type: 3}
     volume: 1
     spatial: 1
   - id: CH-06
     note: "대국 시작 - Big Echoey Drum Impact 2"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: b8858f65e2a36451ca93d189611f67e9, type: 3}
     volume: 1
     spatial: 0
   - id: CH-07
     note: "체크메이트 (튜토리얼 끝에도 사용) - Win Organ"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 9e6aebe85b97148068fb49756f5d3860, type: 3}
     volume: 1
     spatial: 0
   - id: CH-08
     note: "기권 - Losing Majestic Fanfare"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 81f96cc40704749908db980c7b46d6de, type: 3}
     volume: 1
     spatial: 0
   - id: CH-09
     note: "무승부 - Finale Drum Hit"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: b2fd946f0220c4357a70579fb01475d7, type: 3}
     volume: 1
     spatial: 0
   - id: CH-10
     note: "불가 (못 가는 칸, 영창 실패) - Access Denied"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: b79f524b2a4fe4bf2903d479e6c5c314, type: 3}
     volume: 1
     spatial: 0
   - id: FX-01
     note: "블링크 (탑승 교체, 캐슬링 때도 사용) - Soft Whoosh"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 9e4f672dbc9f44e35bd908152db34f55, type: 3}
     volume: 1
     spatial: 0
   - id: FX-02
     note: "무기 휘두르기 - WEAPONS SICKLE Hit 02"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: d45a314b8f9ee4fbf9690f186e9869ec, type: 3}
     volume: 1
     spatial: 1
   - id: FX-03
     note: "기물 깨짐 - Epic Stone Wall Break Debris"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 18a3fabad562b4fd4b0c7183dcca44be, type: 3}
     volume: 1
     spatial: 1
   - id: FX-04
     note: "활 시위 당기기 (룩) - Bow Draw 1"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 07f9858621bf44727af510f7ee587dc6, type: 3}
     volume: 1
     spatial: 1
   - id: FX-05
     note: "화살 발사 (룩) - BOW ARROW FlyBy"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: bb7bb47722f3c4bdd854aa79bf1d98d6, type: 3}
     volume: 1
     spatial: 1
   - id: FX-06
     note: "걷기 (탑승 기물로 걸을 때) - Monster Footstep"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 5a40209b887364ffb8b544413af04c7f, type: 3}
     volume: 1
     spatial: 1
   - id: VO-01
     note: "영창 듣기 시작 (다시 듣기에도 사용) - Magic Ding"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 353387f0f61a14341a36eaee8ce5fa73, type: 3}
     volume: 1
     spatial: 0
   - id: VO-02
     note: "영창 성공 - Ethereal Holy Choral Choir Swell"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 6526309fb3f9343a19ed7124ed3bfe80, type: 3}
     volume: 1
     spatial: 0
   - id: AI-01
     note: "AI 생각 (적 킹 위 마법진) - Dark Aura Magic"
-    clip: {fileID: 0}
+    clip: {fileID: 8300000, guid: 160d36e0706034c3abe79d2049e5559c, type: 3}
     volume: 1
     spatial: 1
