@@ -280,19 +280,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Command.CommandPanel
   font: {fileID: 11400000, guid: 78632b2c116b2bc42900fe134326f696, type: 2}
   whiteIcons:
-    King: {fileID: 0}
-    Queen: {fileID: 0}
-    Rook: {fileID: 0}
-    Bishop: {fileID: 0}
-    Knight: {fileID: 0}
-    Pawn: {fileID: 0}
+    King: {fileID: 21300000, guid: 712a86fa5c54c43f9b4bad34f873718f, type: 3}
+    Queen: {fileID: 21300000, guid: 53b8d5719fcce41a5a8f111f73c59d49, type: 3}
+    Rook: {fileID: 21300000, guid: 52d9990ac29cf411489f6ce799fb00cc, type: 3}
+    Bishop: {fileID: 21300000, guid: e0ab2f7d6446f4fbe92ddd37d5e1551b, type: 3}
+    Knight: {fileID: 21300000, guid: 9203564c6e70f437687a160b60fc73b2, type: 3}
+    Pawn: {fileID: 21300000, guid: e41cfbe4bf6d44695943c45a4f2df800, type: 3}
   blackIcons:
-    King: {fileID: 0}
-    Queen: {fileID: 0}
-    Rook: {fileID: 0}
-    Bishop: {fileID: 0}
-    Knight: {fileID: 0}
-    Pawn: {fileID: 0}
+    King: {fileID: 21300000, guid: 4323171ea7cc342f2901ffc28dcb3c11, type: 3}
+    Queen: {fileID: 21300000, guid: fbeac995fb137485f9a5726230b6fceb, type: 3}
+    Rook: {fileID: 21300000, guid: a77a5ccacd9334ee99b39ae61dc4b9ef, type: 3}
+    Bishop: {fileID: 21300000, guid: 01c4522dc0ec5405fabbcf8f9b2d9da6, type: 3}
+    Knight: {fileID: 21300000, guid: 8df997f4f3b3641abba4f6c1a1f3cd2c, type: 3}
+    Pawn: {fileID: 21300000, guid: 74a350ce9e75a47c6b4e8296047958c4, type: 3}
   showOnStart: 0
   distance: 0.85
   heightOffset: -0.2

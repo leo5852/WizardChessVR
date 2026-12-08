@@ -53,7 +53,7 @@ namespace WizardChess.Audio
                 voice.StateChanged += OnVoiceStateChanged;
                 voice.Heard += OnHeard;
             }
-            if (mode != null) mode.Denied += OnDenied;
+            if (mode != null) { mode.Denied += OnDenied; mode.Confirmed += OnConfirmed; }
         }
 
         void OnDisable()
@@ -68,7 +68,7 @@ namespace WizardChess.Audio
                 voice.StateChanged -= OnVoiceStateChanged;
                 voice.Heard -= OnHeard;
             }
-            if (mode != null) mode.Denied -= OnDenied;
+            if (mode != null) { mode.Denied -= OnDenied; mode.Confirmed -= OnConfirmed; }
             Sound.Duck(ListenDuck, false);
         }
 
@@ -108,12 +108,14 @@ namespace WizardChess.Audio
         {
             switch (result)
             {
-                case VoiceResult.Confirmed: Sound.Play(SoundIds.ChantSuccess); break;
+                // 성공 소리는 OnConfirmed에서 낸다 (영창 없이 진행해도 같은 소리, 기획 #6)
                 case VoiceResult.NotUnderstood:
+                case VoiceResult.NeedPromotion:
                 case VoiceResult.NotNow: Sound.Play(SoundIds.Denied); break;
             }
         }
 
         void OnDenied() => Sound.Play(SoundIds.Denied);
+        void OnConfirmed(Core.Move move) => Sound.Play(SoundIds.ChantSuccess);
     }
 }

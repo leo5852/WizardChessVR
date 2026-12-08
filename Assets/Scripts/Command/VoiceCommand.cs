@@ -65,6 +65,9 @@ namespace WizardChess.Command
 
         void Awake() => mode = GetComponent<CommandMode>();
 
+        /// <summary>대국 진행. CommandMode가 찾기 전이면 null</summary>
+        public GameFlow Flow => mode != null ? mode.Flow : null;
+
         /// <summary>
         /// 지금 읽을 대사. 대기 수가 있으면 그 수 전체 대사(예: "Pawn takes D6. En passant."),
         /// 승진 기물을 고르는 중이면 몸통과 기물 자리(예: "Pawn to E8. Queen!"). 읽을 게 없으면 "".
@@ -112,6 +115,17 @@ namespace WizardChess.Command
                 if (m.FromX == from.x && m.FromY == from.y && m.ToX == to.x && m.ToY == to.y && m.Promotion == PieceType.Queen)
                     return m;
             return null;
+        }
+
+        /// <summary>
+        /// 영창 없이 진행 (패널 버튼, 영창 3번 실패). 영창에 성공한 것과 똑같이 지금 수를 확정한다.
+        /// 승진 기물을 고르는 중이면 문장대로 퀸으로 승진한다. 확정하지 못하면 false.
+        /// </summary>
+        public bool ProceedWithoutChant()
+        {
+            if (mode == null || mode.Flow == null || !mode.Flow.IsPlayerTurn) return false;
+            if (mode.IsChoosingPromotion && !mode.ChoosePromotion(PieceType.Queen)) return false;
+            return mode.Confirm();
         }
 
         /// <summary>인식 엔진이 받아쓴 문장을 넘긴다. 메인 스레드에서 불러야 한다.</summary>
