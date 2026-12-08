@@ -46,6 +46,7 @@ namespace WizardChess.Command
             public float StoppedAt = float.MaxValue;   // 듣기를 끝낸 시각 (결과가 끝내 오지 않을 때 풀어 주려고)
             public bool Completed;   // SDK가 끝났다고 알렸다
             public bool Done;        // 처리를 마쳐 더는 조각을 받지 않는다
+            public string StateKey;  // 듣기 시작할 때의 판·선택 (VoiceCommand.StateKey). 결과가 왔을 때 달라졌으면 버린다
         }
         Press current;   // 결과를 처리할 때까지 남아 있다. 그동안은 새로 듣지 않는다
         Coroutine pendingStop;   // 버튼을 뗀 뒤 조금 더 듣고 끊기
@@ -148,10 +149,10 @@ namespace WizardChess.Command
             }
             if (pendingStop != null)
             {
-                // 떼고 꼬리를 듣는 사이 다시 눌렀으면 이어서 듣는다
                 StopCoroutine(pendingStop);
                 pendingStop = null;
-                return;
+                // 떼고 꼬리를 듣는 사이 다시 눌렀으면 이어서 듣는다. 그 요청이 이미 끝났으면 아래에서 새로 듣는다
+                if (current != null && voice.Active) return;
             }
             if (voice.Active) return;   // 이미 듣는 중
             if (current != null)
@@ -166,7 +167,7 @@ namespace WizardChess.Command
                 DiscardPress();
             }
 
-            var press = new Press();
+            var press = new Press { StateKey = command.StateKey };
             var events = new VoiceServiceRequestEvents();
             events.OnStartListening.AddListener(_ => OnMain(press, () => command.SetListening(true)));
             events.OnStopListening.AddListener(_ => OnMain(press, () =>
@@ -227,6 +228,8 @@ namespace WizardChess.Command
         {
             if (press.Completed) return;
             press.Completed = true;
+            // 끝났으니 떼고 꼬리를 듣던 것도 그만둔다 (남아 있으면 다음 누름이 "이어 듣기"로 잘못 간다)
+            if (pendingStop != null) { StopCoroutine(pendingStop); pendingStop = null; }
             if (request != null && request.State == VoiceRequestState.Failed)
             {
                 string message = request.Results?.Message;
@@ -254,6 +257,13 @@ namespace WizardChess.Command
             current = null;
             command.SetListening(false);
             string phrase = press.Heard.ToString();
+            if (command.StateKey != press.StateKey)
+            {
+                // 듣는 동안 판이나 고른 수가 바뀌었다. 같은 대사가 다른 수일 수 있어 그 말은 쓰지 않는다
+                Debug.Log("[WizardChess] 음성: 듣는 동안 고른 수가 바뀌어 \"" + phrase + "\"를 버립니다");
+                command.SetEngineMessage("듣는 동안 고른 수가 바뀌었어요. 다시 읽어 주세요");
+                yield break;
+            }
             if (phrase.Length == 0) { command.SetEngineMessage("아무 말도 듣지 못했어요"); yield break; }
             Debug.Log("[WizardChess] 음성 받아쓰기: \"" + phrase + "\"");
             VoiceResult result = command.HandleTranscript(phrase);

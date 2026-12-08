@@ -77,6 +77,23 @@ namespace WizardChess.Command
             }
         }
 
+        /// <summary>
+        /// 판·선택·대기 수·승진 고르기를 묶은 표식. 듣기 시작할 때 적어 두고, 받아쓰기가 왔을 때 달라졌으면 그 말을 버린다.
+        /// 같은 대사가 다른 수일 수 있어서(g1·d2 나이트 둘 다 "Knight to F3.") 대사가 아니라 수 자체로 본다.
+        /// </summary>
+        public string StateKey
+        {
+            get
+            {
+                if (mode == null || mode.Flow == null) return "";
+                Vector2Int sel = mode.Selected, promo = mode.PromotionSquare;
+                return mode.Flow.ToFen()
+                       + "|" + (mode.HasSelection ? Board.SquareName(sel.x, sel.y) : "-")
+                       + "|" + (mode.PendingMove.HasValue ? mode.PendingMove.Value.ToUci() : "-")
+                       + "|" + (mode.IsChoosingPromotion ? Board.SquareName(promo.x, promo.y) : "-");
+            }
+        }
+
         /// <summary>승진 기물을 고르는 중이라 대사 끝 기물을 바꿔 읽어도 되는지</summary>
         public bool ExpectsPromotionPiece => mode != null && (mode.IsChoosingPromotion
             || (mode.PendingMove.HasValue && mode.PendingMove.Value.Promotion != PieceType.None));
