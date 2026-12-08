@@ -106,7 +106,7 @@ namespace WizardChess.Command
                 return gotText.Contains(side) ? Heard.Same : gotText.Contains(otherSide) ? Heard.Other : Heard.Unclear;
             }
             if (want.Count == 0 || !PieceTokens.Contains(want[0])) return Heard.Same;
-            int end = SquareIndex(want, got);
+            int end = LastSquare(got);
             if (end < 0) end = got.Count;
             string piece = null;
             for (int i = 0; i < end; i++)
@@ -127,8 +127,19 @@ namespace WizardChess.Command
             string action = want.Contains("takes") ? "takes" : want.Contains("to") ? "to" : null;
             if (action == null) return Heard.Same;   // 캐슬링
             string other = action == "takes" ? "to" : "takes";
-            if (got.Contains(action)) return Heard.Same;
-            return got.Contains(other) ? Heard.Other : Heard.Unclear;
+            // 명령 안(칸 앞에 들린 마지막 기물 ~ 도착 칸)만 본다. "I would like to say Knight takes F3"의 앞말 "to"는 세지 않는다
+            int end = LastSquare(got);
+            if (end < 0) end = got.Count;
+            int start = 0;
+            for (int k = end - 1; k >= 0; k--)
+                if (PieceTokens.Contains(got[k])) { start = k; break; }
+            bool hasAction = false, hasOther = false;
+            for (int k = start; k < end; k++)
+            {
+                if (got[k] == action) hasAction = true;
+                else if (got[k] == other) hasOther = true;
+            }
+            return hasAction ? Heard.Same : hasOther ? Heard.Other : Heard.Unclear;
         }
 
         // 발음을 접은 낱말이 기물 이름 하나와만 편집 거리 1 이내로 가까우면 그 기물. 아니면 null
@@ -149,16 +160,12 @@ namespace WizardChess.Command
             return !tie && bestDist <= 1f ? best : null;
         }
 
-        // 대사의 칸(파일 글자 + 랭크 숫자)이 받아쓴 문장에서 시작하는 자리. 없으면 -1
-        static int SquareIndex(List<string> want, List<string> got)
+        // 받아쓴 문장에서 마지막으로 들린 칸(파일 글자 + 랭크 숫자)의 자리. 그것을 도착 칸으로 본다. 없으면 -1.
+        // "Knight from F3 to F5"처럼 칸이 여럿이면 앞의 것은 출발 칸이다
+        static int LastSquare(List<string> got)
         {
-            for (int i = 0; i + 1 < want.Count; i++)
-            {
-                if (!IsSquareAt(want, i)) continue;
-                for (int j = 0; j + 1 < got.Count; j++)
-                    if (got[j] == want[i] && got[j + 1] == want[i + 1] && !DigitAt(got, j + 2)) return j;
-                return -1;
-            }
+            for (int j = got.Count - 2; j >= 0; j--)
+                if (IsSquareAt(got, j)) return j;
             return -1;
         }
 
@@ -171,19 +178,18 @@ namespace WizardChess.Command
         /// <summary>대사와 다른 칸을 들었을 때 깎는 점수. 이것만으로도 기준 아래로 떨어진다</summary>
         public const float SquarePenalty = 0.5f;
 
-        // 대사의 칸(파일 글자 + 랭크 숫자)이 받아쓴 문장에도 있으면 Same.
-        // 다른 칸이나 다른 랭크 숫자가 들렸으면 Other ("E5", "84"), 칸을 알아듣지 못했으면 Unclear. 캐슬링처럼 칸이 없으면 Same
+        // 마지막으로 들린 칸(도착 칸)이 대사의 칸이면 Same. 다른 칸이거나 랭크 뒤에 숫자가 더 붙었으면 Other ("F5", "F30"),
+        // 칸은 못 알아들었는데 다른 랭크 숫자가 들렸으면 Other ("84"), 아무것도 못 알아들었으면 Unclear. 캐슬링처럼 칸이 없으면 Same
         static Heard SquareCheck(List<string> want, List<string> got)
         {
             for (int i = 0; i + 1 < want.Count; i++)
             {
                 if (!IsSquareAt(want, i)) continue;
-                if (SquareIndex(want, got) >= 0) return Heard.Same;
-                for (int j = 0; j < got.Count; j++)
-                {
-                    if (j + 1 < got.Count && IsSquareAt(got, j)) return Heard.Other;
-                    if (DigitAt(got, j) && got[j] != want[i + 1]) return Heard.Other;
-                }
+                int j = LastSquare(got);
+                if (j >= 0)
+                    return got[j] == want[i] && got[j + 1] == want[i + 1] && !DigitAt(got, j + 2) ? Heard.Same : Heard.Other;
+                for (int k = 0; k < got.Count; k++)
+                    if (DigitAt(got, k) && got[k] != want[i + 1]) return Heard.Other;
                 return Heard.Unclear;
             }
             return Heard.Same;
@@ -313,7 +319,12 @@ namespace WizardChess.Command
                     tokens.Add(sq.Substring(1));
                     continue;
                 }
-                if (t == "two" || t == "too" || t == "2") { tokens.Add("to"); continue; }   // 파일 글자 뒤가 아니면 "to" ("Pawn 2 E4")
+                if (t == "two" || t == "too" || t == "2")
+                {
+                    // 칸 바로 뒤면 랭크에 붙은 숫자다 ("F3 2" → f 3 2, 두 자리 랭크로 거절된다). 아니면 "to" ("Pawn 2 E4")
+                    tokens.Add(tokens.Count >= 2 && IsSquareAt(tokens, tokens.Count - 2) ? "2" : "to");
+                    continue;
+                }   // 파일 글자 뒤가 아니면 "to" ("Pawn 2 E4")
                 // 숫자 여러 자리("84")는 한 자리씩 (받아쓰기가 "A4"를 "84"로 쓰는 경우 등)
                 if (char.IsDigit(t[0]))
                 {
