@@ -1,4 +1,5 @@
 using UnityEngine;
+using WizardChess.Audio;
 
 namespace WizardChess.Player
 {
@@ -47,6 +48,7 @@ namespace WizardChess.Player
             Material mat = renderers[0].sharedMaterial;
             Color tint = renderers[0].material.HasProperty("_BaseColor") ? renderers[0].material.GetColor("_BaseColor") : Color.gray;
             Object.Destroy(victim);
+            GameSound.PlayAt(SoundId.Shatter, b.center);   // FX-03
 
             away.y = 0f;
             away = away.sqrMagnitude > 1e-4f ? away.normalized : Vector3.forward;

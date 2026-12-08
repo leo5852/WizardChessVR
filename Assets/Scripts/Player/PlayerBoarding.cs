@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using WizardChess.Audio;
 using WizardChess.Core;
 
 namespace WizardChess.Player
@@ -198,6 +199,7 @@ namespace WizardChess.Player
                 {
                     ShowHint("폰에는 탈 수 없습니다", 1f, HintStyle.Muted);
                     PlayerHaptics.Error();
+                    GameSound.Play(SoundId.Illegal);
                 }
                 return false;
             }
@@ -357,6 +359,7 @@ namespace WizardChess.Player
         {
             IsTransitioning = true;
             CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
+            GameSound.Play(SoundId.Blink);   // FX-01 (기획 #9)
             yield return fader.FadeOut(fadeOutTime);
 
             if (IsBoarded)
@@ -400,6 +403,7 @@ namespace WizardChess.Player
         {
             IsTransitioning = true;
             CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
+            GameSound.Play(SoundId.Blink);   // FX-01 (기획 #9)
             yield return fader.FadeOut(fadeOutTime);
             whileDark();
             yield return new WaitForSeconds(darkHoldTime);
@@ -526,6 +530,7 @@ namespace WizardChess.Player
         IEnumerator LostRoutine(MoveInfo info)
         {
             PlayerHaptics.Both(PlayerHaptics.Strong, 0.25f);   // 짧고 묵직하게 (기획 #6)
+            if (Head != null) GameSound.PlayAt(SoundId.Capture, Head.position);   // 기획 #9: 잃었을 때는 있는 소리만
             yield return new WaitForSeconds(0.35f);             // 공격자가 다가오는 모습 (AI 턴 연출 #8에서 다듬음)
 
             IsTransitioning = true;

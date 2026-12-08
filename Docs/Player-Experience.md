@@ -64,6 +64,22 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | `BowString` | 룩 활 시위(왼손 따라 당겨짐), 빛줄기 |
 | `BoardGeometry` | 칸 좌표 ↔ 월드·로컬 위치, 칸의 기물 오브젝트 찾기 |
 
+## 사운드 (기획 #9)
+`Assets/Scripts/Audio/`. 씬에 아무것도 넣지 않아도 GameFlow가 있으면 `SoundDirector`·`SoundSystem`이 스스로 생긴다.
+
+| 부르는 법 | 용도 |
+|---|---|
+| `GameSound.Play(SoundId.ButtonClick)` | 2D 소리 (체크·결과·불가·영창·버튼·블링크) |
+| `GameSound.PlayAt(SoundId.Move, 위치)` | 3D 소리 (기물·발밑 위치에서) |
+| `GameSound.StartLoop(id, 위치)` / `StopLoop(번호)` | 반복 소리 (AI 생각) |
+| `GameSound.PlayBgm(BgmId.Lobby / Game / None)` | BGM 바꾸기 (겹쳐 넘김) |
+| `GameSound.SetListening(true/false)` | 영창 듣는 동안 전체 소리 줄이기 |
+| `GameSound.SetPaused(true/false)` | 일시정지 메뉴 동안 BGM 줄이기 |
+
+- 소리 파일: 메뉴 **WizardChess > 사운드: 소리 목록·미리 듣기**에서 칸에 끌어다 놓기. 비어 있으면 코드로 만든 임시 소리.
+- 순위·3D/2D·기본 크기는 `SoundSpec`(기획 #9 표 그대로). 1순위가 나는 동안 나머지, 2순위가 나는 동안 3순위 이하·BGM이 줄어든다.
+- `SoundSystem.Recent`: 최근에 낸 소리 32개 (테스트용).
+
 ## 다른 팀원이 쓸 함수 (`PlayerBoarding`)
 - `IsBoardedSquare(x, y)`: 지휘 패널에서 내 탑승 기물을 지정했을 때 "직접 이동하세요" 판정용
 - `WhyCannotSwap(x, y)` / `TrySwap(x, y)`: 패널 길게 누르기. 이유 문자열은 그대로 안내 바에 띄우면 됨("이번 턴에는 이미 갈아탔습니다" 등)

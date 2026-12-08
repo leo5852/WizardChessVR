@@ -42,11 +42,12 @@ namespace WizardChess.EditorTools
             bool exists = AssetDatabase.LoadAssetAtPath<SceneAsset>(testScene) != null;
             if (exists && recopy)
             {
-                // 열려 있는 씬을 지우지 않게 먼저 원본으로 옮겨 둔다
+                // 열려 있는 씬을 덮어쓰지 않게 먼저 원본으로 옮겨 둔다.
+                // 지우고 새로 만들면 .meta의 GUID가 매번 바뀌므로 내용만 덮어쓴다.
                 if (EditorSceneManager.GetActiveScene().path == testScene)
                     EditorSceneManager.OpenScene(SourceScene, OpenSceneMode.Single);
-                AssetDatabase.DeleteAsset(testScene);
-                exists = false;
+                File.Copy(SourceScene, testScene, true);
+                AssetDatabase.ImportAsset(testScene, ImportAssetOptions.ForceUpdate);
             }
             if (!exists)
             {
@@ -73,6 +74,7 @@ namespace WizardChess.EditorTools
             var placer = Ensure<RoomBoardPlacer>(go);
             var markers = Ensure<FloorMarkers>(go);
             var fader = Ensure<NearPieceFader>(go);
+            var steps = Ensure<PlayerFootsteps>(go);
 
             var flow = Object.FindAnyObjectByType<GameFlow>();
             var view = Object.FindAnyObjectByType<BoardView>();
@@ -93,6 +95,7 @@ namespace WizardChess.EditorTools
             Set(markers, "boardView", view);
             Set(markers, "labelFont", FindKoreanFont());
             Set(fader, "boarding", boarding);
+            Set(steps, "boarding", boarding);
             Set(walk, "boarding", boarding);
             Set(input, "boarding", boarding);
             Set(gesture, "boarding", boarding);
