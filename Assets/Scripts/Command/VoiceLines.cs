@@ -71,6 +71,7 @@ namespace WizardChess.Command
             float score = 1f - dist / target.Length;
             score -= Penalty(SquareCheck(want, got), SquarePenalty, UnclearPenalty);
             score -= Penalty(PieceCheck(want, got), PiecePenalty, UnclearPenalty);
+            score -= Penalty(ActionCheck(want, got), PiecePenalty, 0f);
             return Math.Max(0f, score);
         }
 
@@ -120,6 +121,16 @@ namespace WizardChess.Command
             return Heard.Unclear;
         }
 
+        // 대사의 동작(to / takes)과 반대 동작만 들렸으면 Other. 둘 다 안 들렸으면 편집 거리만 본다
+        static Heard ActionCheck(List<string> want, List<string> got)
+        {
+            string action = want.Contains("takes") ? "takes" : want.Contains("to") ? "to" : null;
+            if (action == null) return Heard.Same;   // 캐슬링
+            string other = action == "takes" ? "to" : "takes";
+            if (got.Contains(action)) return Heard.Same;
+            return got.Contains(other) ? Heard.Other : Heard.Unclear;
+        }
+
         // 발음을 접은 낱말이 기물 이름 하나와만 편집 거리 1 이내로 가까우면 그 기물. 아니면 null
         static string ClosestPiece(string word)
         {
@@ -145,11 +156,14 @@ namespace WizardChess.Command
             {
                 if (!IsSquareAt(want, i)) continue;
                 for (int j = 0; j + 1 < got.Count; j++)
-                    if (got[j] == want[i] && got[j + 1] == want[i + 1]) return j;
+                    if (got[j] == want[i] && got[j + 1] == want[i + 1] && !DigitAt(got, j + 2)) return j;
                 return -1;
             }
             return -1;
         }
+
+        // 숫자 낱말이면 true. "F30"의 0처럼 랭크 뒤에 숫자가 더 붙으면 그 칸이 아니다
+        static bool DigitAt(List<string> t, int i) => i < t.Count && t[i].Length > 0 && char.IsDigit(t[i][0]);
 
         static bool IsSquareAt(List<string> t, int i) =>
             t[i].Length == 1 && t[i][0] >= 'a' && t[i][0] <= 'h' && t[i + 1].Length == 1 && char.IsDigit(t[i + 1][0]);
@@ -168,7 +182,7 @@ namespace WizardChess.Command
                 for (int j = 0; j < got.Count; j++)
                 {
                     if (j + 1 < got.Count && IsSquareAt(got, j)) return Heard.Other;
-                    if (got[j].Length == 1 && got[j][0] >= '1' && got[j][0] <= '8' && got[j] != want[i + 1]) return Heard.Other;
+                    if (DigitAt(got, j) && got[j] != want[i + 1]) return Heard.Other;
                 }
                 return Heard.Unclear;
             }
