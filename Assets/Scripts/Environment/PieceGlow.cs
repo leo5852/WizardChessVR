@@ -62,6 +62,9 @@ namespace WizardChess.Environment
 
         void OnDisable()
         {
+            // 덮어쓴 값을 걷어 재질 원래 발광으로 돌린다. 안 걷으면 아래에서 지운 번짐 텍스처를 계속 가리켜 기물 전체가 빛난다
+            foreach (var r in applied) if (r != null) r.SetPropertyBlock(null);
+            applied.Clear();
             foreach (var rt in glowMaps.Values) if (rt != null) { rt.Release(); Destroy(rt); }
             glowMaps.Clear();
             if (blurMaterial != null) { Destroy(blurMaterial); blurMaterial = null; }
@@ -80,6 +83,10 @@ namespace WizardChess.Environment
             if (changed) { lastWhite = w; lastBlack = b; applied.Clear(); }
             if (!changed && Time.unscaledTime < nextScan) return;
             nextScan = Time.unscaledTime + rescanInterval;
+
+            // Quest에서 앱이 멈췄다 돌아오면 RenderTexture 내용이 날아갈 수 있다. 기물은 같은 텍스처를 가리키므로 다시 만들어 굽기만 하면 된다
+            foreach (var pair in glowMaps)
+                if (pair.Value != null && !pair.Value.IsCreated()) { pair.Value.Create(); Bake(pair.Key, pair.Value); }
 
             GetComponentsInChildren(true, found);
             foreach (var r in found)

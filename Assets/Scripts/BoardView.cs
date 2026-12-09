@@ -143,8 +143,9 @@ namespace WizardChess
             {
                 var model = Instantiate(boardModel, transform, false);
                 model.name = "BoardModel";
-                // 하이라이트 칸(윗면 y=0)이 판 모델과 겹쳐 깜빡이지 않게 모델을 아주 살짝 내린다
-                model.transform.localPosition = Vector3.down * (0.003f * squareSize);
+                // 하이라이트 칸(윗면 y=0)이 판 모델과 겹쳐 깜빡이지 않게 모델을 살짝 내린다.
+                // 판 그림 면은 모델 안에서 0.002 위에 있어 하이라이트와 0.004 벌어진다 (Quest에서 10m 떨어져도 깊이 구분이 되는 정도)
+                model.transform.localPosition = Vector3.down * (0.006f * squareSize);
                 model.transform.localRotation = Quaternion.identity;
                 model.transform.localScale = boardModel.transform.localScale * squareSize;
             }

@@ -80,18 +80,41 @@ namespace WizardChess.Environment
             if (boardView == null) boardView = FindAnyObjectByType<BoardView>();
             yield return null;   // BoardView가 판을 만들 때까지
 
+            if (floorTile == null || wall == null)
+            {
+                Debug.LogWarning("[WizardChess 배경] 던전 모듈이 비어 홀을 짓지 않습니다 (프라이빗 서브모듈 Assets/_Licensed 확인)");
+                yield break;
+            }
+
             var placer = FindAnyObjectByType<RoomBoardPlacer>();
             if (placer != null)
-                while (!placer.IsPlaced) yield return null;
+            {
+                float warnAt = Time.unscaledTime + PlaceWaitWarning;
+                while (!placer.IsPlaced)
+                {
+                    if (Time.unscaledTime > warnAt)
+                    {
+                        Debug.LogWarning("[WizardChess 배경] 보드 배치를 기다리는 중이라 홀을 아직 못 짓습니다");
+                        warnAt = float.MaxValue;
+                    }
+                    yield return null;
+                }
+            }
 
-            Build(placer);
+            // 판 칸이 늦게 만들어질 수 있어 몇 프레임 더 기다려 본다
+            for (int i = 0; i < GeometryRetryFrames && !Build(placer); i++) yield return null;
+            if (!IsBuilt) Debug.LogWarning("[WizardChess 배경] 판 위치를 몰라 홀을 짓지 못했습니다");
         }
 
-        void Build(RoomBoardPlacer placer)
+        const float PlaceWaitWarning = 5f;   // 보드 배치를 이만큼(초) 기다려도 안 되면 경고
+        const int GeometryRetryFrames = 30;
+
+        /// <summary>홀을 짓는다. 판 위치를 아직 모르면 false</summary>
+        bool Build(RoomBoardPlacer placer)
         {
-            if (IsBuilt || floorTile == null || wall == null) return;
+            if (IsBuilt) return true;
             var geometry = new BoardGeometry(boardView);
-            if (!geometry.IsValid) return;
+            if (!geometry.IsValid) return false;
 
             float boardSize = geometry.SquareSizeWorld * 8f;
             Vector3 boardCenter = (geometry.SquareTopWorld(0, 0) + geometry.SquareTopWorld(7, 7)) * 0.5f;
@@ -137,6 +160,7 @@ namespace WizardChess.Environment
                     if (go != null) foreach (var r in go.GetComponentsInChildren<Renderer>()) r.enabled = false;
             IsBuilt = true;
             Debug.Log("[WizardChess 배경] 홀 완성: 반폭 " + h.ToString("0") + "m, 비운 영역 반폭 " + ClearHalfSize.ToString("0.0") + "m");
+            return true;
         }
 
         // ───────────────────────── 부분별 ─────────────────────────
@@ -351,7 +375,6 @@ namespace WizardChess.Environment
         }
     }
 
-    /// <summary>횃불 빛 흔들림 (펄린 노이즈)</summary>
     /// <summary>횃불 빛을 흔들고, DungeonHall의 횃불 색·밝기·범위를 매 프레임 따라간다.</summary>
     public class TorchFlicker : MonoBehaviour
     {

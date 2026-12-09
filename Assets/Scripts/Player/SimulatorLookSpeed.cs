@@ -20,13 +20,17 @@ namespace WizardChess.Player
         const float DegreesPerSecond = 90f;   // 화살표로 고개를 돌리는 속도
         const float KeyboardDelta = 6f;       // 시뮬레이터 입력값: 액션 배율 3 × 바인딩 배율 2
 
+        const float FindInterval = 1f;        // 시뮬레이터가 없을 때(Link로 실제 헤드셋 등) 다시 찾는 간격 (초)
+
         XRInteractionSimulator simulator;
         float baseX, baseY;
+        float nextFind;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
         {
-            var go = new GameObject(nameof(SimulatorLookSpeed)) { hideFlags = HideFlags.HideAndDontSave };
+            // DontSave를 붙이면 플레이를 끝내도 지워지지 않고 쌓이므로 숨기기만 한다
+            var go = new GameObject(nameof(SimulatorLookSpeed)) { hideFlags = HideFlags.HideInHierarchy };
             DontDestroyOnLoad(go);
             go.AddComponent<SimulatorLookSpeed>();
         }
@@ -35,6 +39,8 @@ namespace WizardChess.Player
         {
             if (simulator == null)
             {
+                if (Time.unscaledTime < nextFind) return;
+                nextFind = Time.unscaledTime + FindInterval;
                 simulator = FindAnyObjectByType<XRInteractionSimulator>();
                 if (simulator == null) return;
                 baseX = simulator.rotateXSensitivity;
@@ -43,7 +49,10 @@ namespace WizardChess.Player
 
             var kb = Keyboard.current;
             bool arrows = kb != null && (kb.leftArrowKey.isPressed || kb.rightArrowKey.isPressed || kb.upArrowKey.isPressed || kb.downArrowKey.isPressed);
-            if (arrows)
+            // 마우스가 움직이면 시뮬레이터는 화살표 대신 마우스 값을 같은 감도로 쓴다. 그때는 원래 감도로 둬서 마우스 시점이 느려지지 않게
+            var mouse = Mouse.current;
+            bool mouseMoving = mouse != null && mouse.delta.ReadValue() != Vector2.zero;
+            if (arrows && !mouseMoving)
             {
                 // 이번 프레임에 돌 각도 = 초당 각도 × 프레임 시간. 시뮬레이터는 입력값 × 감도를 더하므로 감도를 거꾸로 맞춘다
                 float s = DegreesPerSecond * Time.unscaledDeltaTime / KeyboardDelta;
