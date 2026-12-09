@@ -17,6 +17,8 @@ namespace WizardChess.EditorTools
         [MenuItem("WizardChess/아트/던전 배경 연결")]
         public static void Run()
         {
+            // 열린 씬에 저장 안 한 수정이 있으면 먼저 물어본다. 취소하면 아무것도 바꾸지 않는다
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             // 4K 텍스처 → Quest용 1024
             foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { PackRoot + "Textures" }))
             {
@@ -38,7 +40,7 @@ namespace WizardChess.EditorTools
                 EditorUtility.SetDirty(urp);
             }
 
-            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var hall = Object.FindAnyObjectByType<DungeonHall>();
             if (hall == null) hall = new GameObject("DungeonHall").AddComponent<DungeonHall>();
 

@@ -57,7 +57,9 @@ namespace WizardChess.EditorTools
         [MenuItem("WizardChess/아트/기물 프리팹 다시 만들기")]
         public static void Run()
         {
-            var scene = EditorSceneManager.OpenScene(ScenePath);
+            // 열린 씬에 저장 안 한 수정이 있으면 먼저 물어본다. 취소하면 아무것도 바꾸지 않는다
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             var view = Object.FindAnyObjectByType<WizardChess.BoardView>();
             var so = new SerializedObject(view);
 

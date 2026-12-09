@@ -30,12 +30,14 @@ namespace WizardChess.EditorTools
         [MenuItem("WizardChess/아트/대국 조명 맞추기")]
         public static void Run()
         {
+            // 열린 씬에 저장 안 한 수정이 있으면 먼저 물어본다. 취소하면 아무것도 바꾸지 않는다
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             var sky = AssetDatabase.LoadAssetAtPath<Material>(SkyboxPath);
             if (sky == null) { Debug.LogError("[조명 설정] 하늘 머티리얼이 없습니다 (서브모듈 Assets/_Licensed 확인): " + SkyboxPath); return; }
             sky.SetFloat("_Exposure", SkyExposure);
             EditorUtility.SetDirty(sky);
 
-            var scene = EditorSceneManager.OpenScene(ScenePath);
+            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
 
             RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
