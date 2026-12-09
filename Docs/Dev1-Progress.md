@@ -115,6 +115,8 @@
 - [ ] 튜토리얼에서 퀸(d4) 고정 탑승 시작 (#7)
 
 ## 결정 사항
+- **12-10** 무기 에셋(Meshy, 백·흑 5종 + 화살): 라이선스 서브모듈 `Assets/_Licensed/Weapons`에 두고, 메뉴 **WizardChess > 아트 > 무기 프리팹 다시 만들기**(`WeaponModelSetup`)로 프리팹을 만들어 공개 레포의 `Resources/WizardChess/WeaponLibrary`(진영별 목록)에 연결. 손잡이 원점·날 끝 +Z·`Tip`, 활은 모델 시위를 메쉬에서 빼고 고리 위치에 `BowTop`·`BowBottom`. 장검은 원본이 누워 16m로 커져 있어 세워서 0.9m로. 내 무기는 내 진영, 상대 공격 기물은 그 진영 무기. 서브모듈이 없으면 도형 무기. 화살은 기획 #5(빛줄기)대로 아직 안 씀.
+- **12-10** 음성 마이크: Voice SDK가 Windows 기본이 아니라 장치 목록 첫 번째를 써서 Quest Link 마이크를 못 듣던 문제 → 헤드셋이 켜져 있으면 이름에 Oculus/Quest가 든 마이크를 고름(`WitVoiceInput.SelectMic`).
 - **12-10** main 아트 PR #14(Meshy 기물 12종, 던전 홀, 룬 판, 기물 발광) 병합 확인: 새 기물도 킹 1.70m·칸 1.063m로 맞고, 걷기·순간이동·지휘·AI·잡기 24장면 정상. 잡기 대역에 원본 발광 값(MaterialPropertyBlock)을 옮겨 깜빡임 방지, 부서진 조각은 발광 끔. 던전 모듈·판 모델·하늘은 프라이빗 서브모듈 `Assets/_Licensed`라 서브모듈을 받아야 보인다(없으면 칸 큐브로 대체). 테스트 씬 두 개를 새 ChessScene으로 다시 만듦. 서브모듈 받은 뒤(`git submodule update --init` + `git -C Assets/_Licensed lfs pull`) 세 씬 끊긴 참조 0, 소리 23개 연결, 홀 완성·판 모델(칸 클릭 막지 않음)·밤하늘 확인, 네 모서리 순간이동해도 판이 홀 빈 영역(반폭 10.1m) 안(최대 8.8m).
 - **12-10** AI 턴 연출(기획 #8)은 개발 1이 맡음. 먼저 상대 잡기 연출: 잡는 기물 대역이 다가와 기물별 무기 동작(킹 내려치기, 퀸 가로 베기, 비숍 대각선, 나이트 찌르기, 룩 빛줄기, 폰 짧은 검)으로 공격. 내 탑승 기물이 잡힐 때는 내 앞까지 와서 무기를 든 뒤 `PlayerBoarding.LostRoutine`이 어둡게 넘김(`CaptureCinematic.LostAttackApproaching`).
 | 날짜 | 결정 | 근거 |

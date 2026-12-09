@@ -264,7 +264,7 @@ namespace WizardChess.Player
         {
             bool skippable = info.IsPlayerMove;
             Move m = info.Move;
-            Attacker a = PrepareAttacker(geo, m, info.Mover.Type, Center(victim));
+            Attacker a = PrepareAttacker(geo, m, info.Mover.Type, info.Mover.Color, Center(victim));
             if (a == null)
             {
                 ShatterNow(victim, geo.SquareTopWorld(m.FromX, m.FromY), info.Mover.Type);
@@ -301,7 +301,7 @@ namespace WizardChess.Player
         {
             Transform head = boarding.Head;
             Move m = info.Move;
-            Attacker a = head != null ? PrepareAttacker(geo, m, info.Mover.Type, head.position) : null;
+            Attacker a = head != null ? PrepareAttacker(geo, m, info.Mover.Type, info.Mover.Color, head.position) : null;
             if (a == null) yield break;
             LostAttackApproaching = true;
             try
@@ -381,7 +381,7 @@ namespace WizardChess.Player
             }
         }
 
-        Attacker PrepareAttacker(BoardGeometry geo, Move m, PieceType type, Vector3 target)
+        Attacker PrepareAttacker(BoardGeometry geo, Move m, PieceType type, PieceColor color, Vector3 target)
         {
             GameObject original = geo.FindPieceObject(m.FromX, m.FromY);
             GameObject standIn = MakeStandIn(original);
@@ -398,7 +398,7 @@ namespace WizardChess.Player
             };
 
             // 무기: 사람 크기 기물(칸 약 1.06m) 기준 실제 크기. 칸이 작으면 같이 줄인다. 폰은 장검을 짧게 (폰의 검)
-            a.Weapon = boarding.CreateWeapon(a.Pawn ? PieceType.Queen : type);
+            a.Weapon = boarding.CreateWeapon(a.Pawn ? PieceType.Queen : type, color);
             if (a.Weapon.Root == null) return a;
             float scale = Mathf.Clamp(a.Square / 1.0625f, 0.15f, 1.5f) * (a.Pawn ? 0.6f : 1f);
 

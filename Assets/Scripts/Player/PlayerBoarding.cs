@@ -599,7 +599,7 @@ namespace WizardChess.Player
             if (weaponHand == null) return;
 
             if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
-            CurrentWeaponInfo = WeaponFactory.Create(type, weapons != null ? weapons.Get(type) : null, defaultWeaponMaterial);
+            CurrentWeaponInfo = WeaponFactory.Create(type, WeaponPrefab(type, gameFlow != null ? gameFlow.PlayerColor : PieceColor.White), defaultWeaponMaterial);
             GameObject w = CurrentWeaponInfo.Root;
             // 손(컨트롤러)의 자식: 무기는 버튼을 누르지 않아도 늘 손에 있다 (기획 #6)
             w.transform.SetParent(weaponHand, false);
@@ -633,11 +633,23 @@ namespace WizardChess.Player
         /// <summary>블링크: 어두워짐 → whileDark 실행 → 밝아짐 → 오른손 약한 진동. 입력은 막힌다(IsTransitioning).</summary>
         public IEnumerator BlinkRoutine(Action whileDark) => Blink(whileDark);
 
-        /// <summary>기물 종류에 맞는 무기를 하나 만든다(손에 붙이지 않음). 상대 기물의 공격 연출에 쓴다 (기획 #8).</summary>
-        public WeaponInstance CreateWeapon(PieceType type)
+        /// <summary>기물 종류·진영에 맞는 무기를 하나 만든다(손에 붙이지 않음). 상대 기물의 공격 연출에 쓴다 (기획 #8).</summary>
+        public WeaponInstance CreateWeapon(PieceType type, PieceColor color)
         {
             if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
-            return WeaponFactory.Create(type, weapons != null ? weapons.Get(type) : null, defaultWeaponMaterial);
+            return WeaponFactory.Create(type, WeaponPrefab(type, color), defaultWeaponMaterial);
+        }
+
+        /// <summary>
+        /// 무기 프리팹: 인스펙터 weapons 칸에 넣은 게 있으면 그것(진영 구분 없음), 없으면 WeaponLibrary의 진영별 무기.
+        /// 둘 다 없으면 null → WeaponFactory가 도형 무기를 만든다.
+        /// </summary>
+        GameObject WeaponPrefab(PieceType type, PieceColor color)
+        {
+            GameObject prefab = weapons != null ? weapons.Get(type) : null;
+            if (prefab != null) return prefab;
+            WeaponLibrary library = WeaponLibrary.Load();
+            return library != null ? library.Get(type, color) : null;
         }
 
         /// <summary>
