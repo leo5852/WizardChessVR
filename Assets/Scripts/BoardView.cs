@@ -33,6 +33,8 @@ namespace WizardChess
         [Tooltip("칸과 대체 도형 기물에 쓸 머티리얼. 비워두면 Resources/WizardChess/BoardPrimitive를 쓴다.\n" +
                  "CreatePrimitive의 기본 머티리얼은 빌드에서 셰이더가 빠져 마젠타로 깨지거나 안 보일 수 있다")]
         [SerializeField] Material primitiveMaterial;
+        [Tooltip("판 모델 (칸 한 변 1, 판 중심이 원점, 윗면 y=0, a1 쪽이 -X·-Z). 있으면 칸 큐브는 숨기고 하이라이트 때만 보인다")]
+        [SerializeField] GameObject boardModel;
 
         [Header("플레이어 이동")]
         [Tooltip("켜면 XR Origin의 CharacterController가 기물에 막히지 않고 통과한다 (탑승 구현 전 자유 이동용)")]
@@ -137,6 +139,16 @@ namespace WizardChess
 
         void BuildSquares()
         {
+            if (boardModel != null)
+            {
+                var model = Instantiate(boardModel, transform, false);
+                model.name = "BoardModel";
+                // 하이라이트 칸(윗면 y=0)이 판 모델과 겹쳐 깜빡이지 않게 모델을 아주 살짝 내린다
+                model.transform.localPosition = Vector3.down * (0.003f * squareSize);
+                model.transform.localRotation = Quaternion.identity;
+                model.transform.localScale = boardModel.transform.localScale * squareSize;
+            }
+
             for (int x = 0; x < 8; x++)
                 for (int y = 0; y < 8; y++)
                 {
@@ -149,6 +161,7 @@ namespace WizardChess
                     var r = sq.GetComponent<Renderer>();
                     ApplyPrimitiveMaterial(r);
                     r.material.color = BaseSquareColor(x, y);   // 칸마다 머티리얼 인스턴스를 만들어 색만 바꾼다
+                    r.enabled = boardModel == null;              // 판 모델이 있으면 하이라이트 때만 보인다
                     squareRenderers[x, y] = r;
 
                     MakeClickable(sq, x, y);
@@ -411,6 +424,7 @@ namespace WizardChess
         void Tint(int x, int y, Color color)
         {
             squareRenderers[x, y].material.color = color;
+            squareRenderers[x, y].enabled = true;
             highlighted.Add(new Vector2Int(x, y));
         }
 
@@ -418,7 +432,10 @@ namespace WizardChess
         public void ClearHighlights()
         {
             foreach (var p in highlighted)
+            {
                 squareRenderers[p.x, p.y].material.color = BaseSquareColor(p.x, p.y);
+                squareRenderers[p.x, p.y].enabled = boardModel == null;
+            }
             highlighted.Clear();
         }
 
