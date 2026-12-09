@@ -31,6 +31,8 @@ namespace WizardChess.Player
         [SerializeField] float commandStandDistance = 0.7f;
         [Tooltip("걸어서 잡을 때 잡힐 기물이 이보다 가까우면(내 몸과 겹치면) 정면으로 살짝 밀어 둔다 (m)")]
         [SerializeField] float minFrontDistance = 0.45f;
+        [Tooltip("기물이 클 때(12-10 기획 변경) 위 두 거리를 칸 크기에 맞춰 늘린다: 칸 크기 × 이 값과 위 값 중 큰 쪽")]
+        [SerializeField] float standDistanceInSquares = 0.8f;
         [Tooltip("이 시간(초)이 지나도 성공하지 않으면 가이드를 더 밝게 하고 안내를 다시 띄운다")]
         [SerializeField] float reemphasizeAfter = 5f;
         [Tooltip("성공 뒤 부서지는 모습을 보여 주는 시간 (초)")]
@@ -128,7 +130,7 @@ namespace WizardChess.Player
                 yield return boarding.BlinkRoutine(() =>
                 {
                     boarding.SwitchBoardingNow(m.FromX, m.FromY, info.Mover.Type, moverObject);
-                    boarding.PlaceBoardSoPointIsAhead(victimPos, commandStandDistance);
+                    boarding.PlaceBoardSoPointIsAhead(victimPos, StandDistance);
                 });
                 // ② 휘두르기
                 yield return PlayerStrike(info.Mover.Type, victim);
@@ -283,11 +285,11 @@ namespace WizardChess.Player
             Vector3 c = Center(victim);
             Vector3 d = c - head.position;
             d.y = 0f;
-            if (d.magnitude >= minFrontDistance) yield break;
+            if (d.magnitude >= MinFrontDistance) yield break;
 
             Vector3 fwd = Flat(head.forward);
             Vector3 start = victim.transform.position;
-            Vector3 end = start + (head.position + fwd * commandStandDistance - c).WithY(0f);
+            Vector3 end = start + (head.position + fwd * StandDistance - c).WithY(0f);
             for (float t = 0f; t < 0.15f; t += Time.deltaTime)
             {
                 if (victim == null) yield break;
@@ -318,6 +320,10 @@ namespace WizardChess.Player
             if (boarding.WeaponHand != null) return boarding.WeaponHand.position;
             return boarding.Head != null ? boarding.Head.position : transform.position;
         }
+
+        float SquareSize => boarding != null && boarding.Geometry.IsValid ? boarding.Geometry.SquareSizeWorld : 0f;
+        float StandDistance => Mathf.Max(commandStandDistance, standDistanceInSquares * SquareSize);
+        float MinFrontDistance => Mathf.Max(minFrontDistance, standDistanceInSquares * 0.55f * SquareSize);
 
         static ShatterStyle StyleFor(CaptureGesture g)
         {

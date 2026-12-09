@@ -5,9 +5,13 @@ using WizardChess.Core;
 namespace WizardChess.Player
 {
     /// <summary>
-    /// 룸 스케일 보드: 체스판을 플레이 영역에 맞춰 바닥에 깔고, 블링크 때 보드를 옮긴다.
+    /// 보드 배치: 체스판을 방 바닥에 깔고, 블링크·순간이동 때 보드를 옮긴다.
     /// </summary>
     /// <remarks>
+    /// <para><b>12-10 기획 변경 (기본)</b>: 보드를 방에 맞춰 줄이면 너무 작아서, 기물을 사람 키만큼(킹 높이 <see cref="kingHeight"/>) 크게
+    /// 고정한다. 칸은 약 1m, 판은 약 8.5m라 방보다 크므로 걷기와 함께 칸 순간이동(PlayerBoarding.TryTeleportTo)으로 다닌다.
+    /// "보드 맞추기"는 쓰지 않는다. 시작할 때는 내 진영 첫 줄 뒤에 서서 판 전체를 보며 탈 기물을 고른다.</para>
+    /// <para>아래는 <see cref="fitToRoom"/>을 켰을 때의 예전 방식이다.</para>
     /// <para><b>기획 #3</b>: 보드 전체가 플레이 영역 안에 들어가도록 놓고 칸 크기는 짧은 변 ÷ 8.
     /// 플레이어는 실제 키 그대로이고 걸음과 보드 위 이동은 1:1. 걷는 동안 보드는 방에 고정된다.</para>
     /// <para><b>기획 #3·#5</b>: 블링크로 다른 칸에 옮겨질 때는 플레이어가 아니라 보드가 옮겨져 새 칸이 발밑에 온다.
@@ -20,6 +24,16 @@ namespace WizardChess.Player
     {
         [SerializeField] BoardView boardView;
         [SerializeField] XROrigin xrOrigin;
+
+        [Header("보드 크기 (12-10 기획 변경)")]
+        [Tooltip("켜면 예전 방식: 보드를 플레이 영역에 맞춰 줄인다(칸 = 짧은 변 ÷ 8, 보드 맞추기 사용). 끄면 킹 높이로 정한 고정 크기")]
+        [SerializeField] bool fitToRoom = false;
+        [Tooltip("킹 높이 (m). 다른 기물과 칸 크기는 지금 모델 비율대로 따라간다. 1.7이면 칸 약 1.06m, 판 약 8.5m")]
+        [SerializeField] float kingHeight = 1.7f;
+        [Tooltip("킹을 못 찾을 때 쓸 '칸 대비 킹 높이' (지금 모델은 약 1.6)")]
+        [SerializeField] float fallbackKingPerSquare = 1.6f;
+        [Tooltip("대국을 시작할 때 내 진영 첫 줄에서 몇 칸 뒤에 서는지")]
+        [SerializeField] float startBehindRanks = 1.2f;
 
         [Header("플레이 영역")]
         [Tooltip("기기 경계를 못 읽을 때(에디터·시뮬레이터) 쓸 플레이 영역 크기 (가로, 세로 m)")]
@@ -37,6 +51,7 @@ namespace WizardChess.Player
 
         BoardGeometry geometry;
         GameObject centerMarker;
+        GameFlow flow;
 
         /// <summary>마지막으로 읽은 플레이 영역</summary>
         public PlayArea Area { get; private set; }
@@ -44,6 +59,8 @@ namespace WizardChess.Player
         public float SquareSize => Geometry.IsValid ? Geometry.SquareSizeWorld : 0f;
         /// <summary>보드를 한 번이라도 깔았는지</summary>
         public bool IsPlaced { get; private set; }
+        /// <summary>예전 방식(방에 맞춰 줄이기 + 보드 맞추기)인지</summary>
+        public bool FitToRoom => fitToRoom;
 
         public BoardGeometry Geometry
         {
@@ -58,6 +75,7 @@ namespace WizardChess.Player
         {
             if (boardView == null) boardView = FindAnyObjectByType<BoardView>();
             if (xrOrigin == null) xrOrigin = FindAnyObjectByType<XROrigin>();
+            flow = FindAnyObjectByType<GameFlow>();
         }
 
         // ───────────────────────── 배치 ─────────────────────────
@@ -74,8 +92,8 @@ namespace WizardChess.Player
             Area = PlayArea.Read(xrOrigin, fallbackPlayArea);
             Transform board = Geometry.Board;
 
-            // 칸 크기 = 짧은 변 ÷ 8 → 보드 오브젝트 배율
-            float square = Mathf.Clamp(Area.ShortSide / 8f, minSquareSize, maxSquareSize);
+            // 칸 크기: 고정(킹 높이 기준) 또는 예전 방식(짧은 변 ÷ 8) → 보드 오브젝트 배율
+            float square = fitToRoom ? Mathf.Clamp(Area.ShortSide / 8f, minSquareSize, maxSquareSize) : SquareForKingHeight();
             float k = square / Geometry.LocalSquareSize;
             Vector3 parentScale = board.parent != null ? board.parent.lossyScale : Vector3.one;
             board.localScale = new Vector3(k / parentScale.x, k / parentScale.y, k / parentScale.z);
@@ -86,11 +104,48 @@ namespace WizardChess.Player
             Vector3 boardForward = playerColor == PieceColor.White ? towardOpponent : -towardOpponent;
             board.rotation = Quaternion.LookRotation(boardForward, Vector3.up);
 
-            Recenter();
+            if (fitToRoom) Recenter();
+            else StandBehindOwnRank(playerColor, towardOpponent, square, head);
             IsPlaced = true;
-            Debug.Log("[WizardChess 플레이어] 보드 배치: 영역 " + Area.Width.ToString("0.00") + "×" + Area.Depth.ToString("0.00")
+            Debug.Log("[WizardChess 플레이어] 보드 배치: " + (fitToRoom ? "방에 맞춤" : "고정 크기 (킹 " + kingHeight.ToString("0.0#") + "m)")
+                      + ", 영역 " + Area.Width.ToString("0.00") + "×" + Area.Depth.ToString("0.00")
                       + "m (" + (Area.FromDevice ? "기기 경계" : "대체 크기") + "), 칸 " + (square * 100f).ToString("0") + "cm");
             return true;
+        }
+
+        /// <summary>킹 높이가 kingHeight(m)가 되는 칸 크기. 지금 판에 놓인 킹의 높이를 재서 모델 비율을 구한다.</summary>
+        float SquareForKingHeight()
+        {
+            float perSquare = fallbackKingPerSquare;
+            float squareNow = Geometry.SquareSizeWorld;
+            for (int x = 0; x < 8 && squareNow > 0f; x++)
+                for (int y = 0; y < 8; y++)
+                {
+                    if (flow == null || flow.GetPiece(x, y).Type != PieceType.King) continue;
+                    GameObject king = Geometry.FindPieceObject(x, y);
+                    if (king == null) continue;
+                    var rs = king.GetComponentsInChildren<Renderer>(true);
+                    if (rs.Length == 0) continue;
+                    Bounds b = rs[0].bounds;
+                    foreach (var r in rs) b.Encapsulate(r.bounds);
+                    if (b.size.y > 0.001f) perSquare = b.size.y / squareNow;
+                    x = 8;
+                    break;
+                }
+            return kingHeight / Mathf.Max(0.1f, perSquare);
+        }
+
+        /// <summary>시작 위치: 내 진영 첫 줄 가운데에서 startBehindRanks칸 뒤가 머리 아래 오게, 칸 윗면은 바닥 높이에.</summary>
+        void StandBehindOwnRank(PieceColor playerColor, Vector3 towardOpponent, float square, Transform head)
+        {
+            Transform board = Geometry.Board;
+            int rank = playerColor == PieceColor.White ? 0 : 7;
+            Vector3 backRankMid = (Geometry.SquareTopWorld(3, rank) + Geometry.SquareTopWorld(4, rank)) * 0.5f;
+            Vector3 spot = backRankMid - towardOpponent.normalized * (0.5f + startBehindRanks) * square;
+            Vector3 stand = head != null ? head.position : Area.Center;
+            Vector3 delta = stand - spot;
+            delta.y = Area.Center.y + floorLift - backRankMid.y;
+            board.position += delta;
         }
 
         /// <summary>보드 맞추기: 방향·크기는 그대로 두고 보드 중앙을 영역 중앙 바닥에 맞춘다.</summary>
