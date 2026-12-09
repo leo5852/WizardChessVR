@@ -109,6 +109,7 @@ namespace WizardChess.Player
 
         ScreenFader fader;
         WeaponPointer pointer;
+        bool pointerFromHand;   // 지휘 패널이 열려 레이를 손에서 쏘는 중
         GameObject hiddenPiece;
         readonly List<Vector2Int> candidates = new List<Vector2Int>();
         bool adapterDisabledByUs;
@@ -462,6 +463,7 @@ namespace WizardChess.Player
 
         void Update()
         {
+            UpdatePointerOrigin();
             if (!RefitPending || IsTransitioning || Head == null || placer == null) return;
             if (placer.Area.HorizontalDistanceToCenter(Head.position) > refitRadius) return;
 
@@ -608,6 +610,7 @@ namespace WizardChess.Player
             // 무기는 포인터를 겸한다: 빛줄기가 무기 끝에서 나간다 (기획 #5)
             if (pointer == null) pointer = new WeaponPointer(weaponHand);
             pointer.AttachTo(CurrentWeaponInfo.Tip);
+            pointerFromHand = false;   // 패널이 열려 있으면 다음 Update에서 손으로 옮긴다
         }
 
         void DestroyWeapon()
@@ -623,6 +626,19 @@ namespace WizardChess.Player
 
         /// <summary>블링크: 어두워짐 → whileDark 실행 → 밝아짐 → 오른손 약한 진동. 입력은 막힌다(IsTransitioning).</summary>
         public IEnumerator BlinkRoutine(Action whileDark) => Blink(whileDark);
+
+        /// <summary>
+        /// 포인터는 무기 끝에서 나가지만(기획 #5), 지휘 패널이 열려 있는 동안은 손에서 쏜다.
+        /// 패널은 눈앞 0.8~1m(기획 #4)라 90cm 무기의 끝이 패널을 지나쳐 버려 레이가 패널에 닿지 않기 때문이다.
+        /// </summary>
+        void UpdatePointerOrigin()
+        {
+            if (pointer == null || CurrentWeaponInfo.Tip == null) return;
+            bool fromHand = IsCommandPanelOpen;
+            if (fromHand == pointerFromHand) return;
+            pointerFromHand = fromHand;
+            pointer.AttachTo(fromHand ? null : CurrentWeaponInfo.Tip);
+        }
 
         /// <summary>
         /// 칸 순간이동 (12-10 기획 변경, 로드뷰처럼): 실제 보드의 칸을 트리거로 누르면 그 칸이 발밑에 오도록 블링크한다.
