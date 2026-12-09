@@ -25,7 +25,7 @@ namespace WizardChess.Player
     /// 도착하면 블링크로 보드를 영역 안으로 다시 맞춘다(기획 #3).</para>
     /// <para>대국 중 스틱 이동·회전·텔레포트·중력·몸 충돌체는 모두 끈다(기획 #6·#10).</para>
     /// </remarks>
-    public class PlayerBoarding : MonoBehaviour, IMovePresenter
+    public class PlayerBoarding : MonoBehaviour, IMovePresenter, IGameStartGate
     {
         /// <summary>탑승할 기물을 고르는 이유</summary>
         public enum SelectReason { Initial, Lost }
@@ -126,6 +126,7 @@ namespace WizardChess.Player
             ResolveReferences();
             if (gameFlow == null) return;
             gameFlow.AddPresenter(this);
+            gameFlow.AddStartGate(this);
             gameFlow.OnGameStarted += HandleGameStarted;
             gameFlow.OnTurnStart += HandleTurnStart;
             gameFlow.OnMoveDecided += HandleMoveDecided;
@@ -135,6 +136,7 @@ namespace WizardChess.Player
         {
             if (gameFlow == null) return;
             gameFlow.RemovePresenter(this);
+            gameFlow.RemoveStartGate(this);
             gameFlow.OnGameStarted -= HandleGameStarted;
             gameFlow.OnTurnStart -= HandleTurnStart;
             gameFlow.OnMoveDecided -= HandleMoveDecided;
@@ -257,6 +259,16 @@ namespace WizardChess.Player
             StopAllCoroutines();
             ResetState();
             StartCoroutine(BeginGameRoutine());
+        }
+
+        /// <summary>
+        /// 시작 대기 (IGameStartGate): 탑승할 기물을 고르고 올라탈 때까지 첫 턴을 미룬다 (기획 #4).
+        /// 백이면 탄 뒤에 내 턴이, 흑이면 탄 뒤에 "상대 차례"와 상대의 첫 수가 나온다.
+        /// </summary>
+        public IEnumerator BeforeFirstTurn()
+        {
+            yield return null;   // HandleGameStarted가 한 프레임 뒤에 고르기를 시작한다
+            while (isActiveAndEnabled && (!IsBoarded || IsTransitioning)) yield return null;
         }
 
         IEnumerator BeginGameRoutine()

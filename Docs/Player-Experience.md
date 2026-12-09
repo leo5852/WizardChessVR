@@ -85,6 +85,8 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 
 ## 다른 팀원이 쓸 함수 (`PlayerBoarding`)
 
+- `GameFlow.AddStartGate(IGameStartGate)`: 판 시작(`OnGameStarted`) 뒤 첫 턴 전에 기다릴 일을 등록. `PlayerBoarding`이 등록해서 탑승할 기물을 고를 때까지 첫 턴(흑이면 AI 첫 수)을 미룬다 (기획 #4).
+
 - `CaptureCinematic.IsPlaying` (static): 캡처 연출 중이면 true. 기획 #6 "캡처 중에는 A·B·Y 무시" → 지휘 패널의 Y(열기)·B(뒤로)는 이 값이 true면 무시.
 - `IsBoardedSquare(x, y)`: 지휘 패널에서 내 탑승 기물을 지정했을 때 "직접 이동하세요" 판정용
 - `WhyCannotSwap(x, y)` / `TrySwap(x, y)`: 패널 길게 누르기. 이유 문자열은 그대로 안내 바에 띄우면 됨("이번 턴에는 이미 갈아탔습니다" 등)
