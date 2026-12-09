@@ -38,11 +38,23 @@ namespace WizardChess.Player
         [Tooltip("성공 뒤 부서지는 모습을 보여 주는 시간 (초)")]
         [SerializeField] float shatterHold = 1.2f;
 
-        [Header("자동 공격 (폰, 상대)")]
-        [Tooltip("공격하는 기물이 도착할 때까지 (BoardView 이동 시간과 맞춤)")]
-        [SerializeField] float attackArriveDelay = 0.4f;
-        [Tooltip("부서진 뒤 기다리는 시간. 폰 공격 전체 약 2초 (기획 #5)")]
-        [SerializeField] float autoAttackHold = 1.2f;
+        [Header("자동 공격: 상대가 잡을 때, 내 폰이 잡을 때 (기획 #8 잡기, #5 폰 자동 공격)")]
+        [Tooltip("폰·킹처럼 한 칸 가는 이동 시간 (초)")]
+        [SerializeField] float moveSecondsShort = 0.8f;
+        [Tooltip("룩·비숍·퀸은 한 칸 더 갈 때마다 이만큼 길어진다 (최대 moveSecondsMax)")]
+        [SerializeField] float moveSecondsPerSquare = 0.12f;
+        [SerializeField] float moveSecondsMax = 1.5f;
+        [SerializeField] float knightMoveSeconds = 1f;
+        [Tooltip("잡힐 기물 바로 앞: 칸 크기 × 이 값만큼 떨어진 곳에서 멈춰 공격한다")]
+        [SerializeField] float stopBeforeInSquares = 0.8f;
+        [Tooltip("무기를 공격 자세로 드는 시간 / 휘두르는 시간 (초)")]
+        [SerializeField] float readySeconds = 0.2f;
+        [SerializeField] float swingSeconds = 0.35f;
+        [Tooltip("부서진 뒤 기다렸다가 그 칸으로 들어간다 (초)")]
+        [SerializeField] float afterHitSeconds = 0.5f;
+        [SerializeField] float enterSeconds = 0.35f;
+        [Tooltip("내 탑승 기물을 잡을 때 잡는 기물이 내 앞 몇 m까지 다가오는지")]
+        [SerializeField] float lostApproachDistance = 1f;
 
         GameFlow flow;
         readonly CaptureGuide guide = new CaptureGuide();
@@ -67,6 +79,7 @@ namespace WizardChess.Player
         {
             skip.Disable();
             IsPlaying = false;
+            LostAttackApproaching = false;
             guide.Hide();
             if (flow != null) flow.RemovePresenter(this);
         }
@@ -80,6 +93,12 @@ namespace WizardChess.Player
         /// (A는 폰 공격 건너뛰기에만 여기서 쓴다)
         /// </summary>
         public static bool IsPlaying { get; private set; }
+
+        /// <summary>
+        /// 내 탑승 기물이 잡힐 때, 잡는 기물이 내 앞까지 다가와 무기를 드는 중이면 true (기획 #8).
+        /// PlayerBoarding.LostRoutine은 이게 끝난 뒤에 화면을 어둡게 넘긴다.
+        /// </summary>
+        public static bool LostAttackApproaching { get; private set; }
 
         public IEnumerator PresentMove(MoveInfo info)
         {
@@ -99,8 +118,13 @@ namespace WizardChess.Player
             bool wasBoarded = boarding.WasBoardedBeforeMove;
             int bx = boarding.PreMoveBoardedX, by = boarding.PreMoveBoardedY;
 
-            // 내 탑승 기물이 잡힐 때는 부서지는 모습 대신 화면을 어둡게 넘긴다 (PlayerBoarding.LostRoutine)
-            if (wasBoarded && info.CaptureX == bx && info.CaptureY == by) yield break;
+            // 내 탑승 기물이 잡힐 때는 부서지는 모습 대신, 잡는 기물이 다가와 무기를 든 뒤 화면을 어둡게 넘긴다
+            // (기획 #8, 어둡게 넘기기는 PlayerBoarding.LostRoutine)
+            if (wasBoarded && info.CaptureX == bx && info.CaptureY == by)
+            {
+                yield return LostAttack(info, geo);
+                yield break;
+            }
 
             bool byBoarded = wasBoarded && info.IsPlayerMove && m.FromX == bx && m.FromY == by;
             bool byCommand = wasBoarded && info.IsPlayerMove && !byBoarded && info.Mover.Type != PieceType.Pawn;
@@ -230,39 +254,265 @@ namespace WizardChess.Player
         // ───────────────────────── 자동 공격 ─────────────────────────
 
         /// <summary>폰으로 잡기(내 수)와 상대의 캡처. 내 폰의 공격은 A로 건너뛸 수 있다(기획 #5).</summary>
+        /// <summary>
+        /// 자동 공격 (기획 #8 "잡기와 특수 수", #5 폰 자동 공격): 잡는 기물이 잡힐 기물 바로 앞까지 미끄러져 와서
+        /// 무기로 한 번 공격 → 잡힌 기물이 부서짐 → 잡은 기물이 그 칸에 들어간다.
+        /// 상대 턴은 건너뛰기가 없고, 내 폰의 자동 공격만 A로 건너뛴다. 상대가 잡을 때는 진동 없이 소리만.
+        /// </summary>
+        /// <remarks>BoardView는 진짜 기물을 0.4초 만에 도착 칸으로 옮기므로, 진짜는 꺼 두고 똑같은 대역으로 연출한다.</remarks>
         IEnumerator AutoAttack(MoveInfo info, GameObject victim, BoardGeometry geo)
         {
             bool skippable = info.IsPlayerMove;
+            Move m = info.Move;
+            Attacker a = PrepareAttacker(geo, m, info.Mover.Type, Center(victim));
+            if (a == null)
+            {
+                ShatterNow(victim, geo.SquareTopWorld(m.FromX, m.FromY), info.Mover.Type);
+                yield break;
+            }
+
+            bool skipped = false;
+            System.Func<bool> skipNow = () => skipped || (skipped = skippable && skip.WasPressedThisFrame());
+
+            // ① 잡힐 기물 바로 앞까지 (앙파상은 대각선 칸까지 간 뒤 옆을 공격)
+            float sq = geo.SquareSizeWorld;
+            Vector3 victimFlat = victim.transform.position;
+            Vector3 final = a.Start + (geo.SquareTopWorld(m.ToX, m.ToY) - geo.SquareTopWorld(m.FromX, m.FromY));
+            Vector3 approach = m.IsEnPassant ? final : StopBefore(a.Start, victimFlat, stopBeforeInSquares * sq);
+            yield return Slide(a, approach, MoveSeconds(info.Mover.Type, a.Start, approach, sq), skipNow);
+
+            // ② 무기로 한 번 공격 → 부서짐
+            a.Face(Flat(Center(victim) - a.Root.transform.position));
+            if (!skipNow()) yield return Pose(a, a.Ready, readySeconds, skipNow);
+            if (!skipNow()) yield return Strike(a, victim, skipNow);
+            if (victim != null) ShatterNow(victim, a.Root.transform.position, info.Mover.Type);
+
+            // ③ 잠깐 뒤 그 칸으로 들어간다
+            if (!skipNow()) yield return Wait(afterHitSeconds, skipNow);
+            if (!skipNow()) yield return Slide(a, final, enterSeconds, skipNow);
+            a.Finish();
+        }
+
+        /// <summary>
+        /// 내 탑승 기물이 잡힐 때 (기획 #8): 잡는 기물이 내 앞까지 다가와 무기를 든다.
+        /// 그다음 PlayerBoarding.LostRoutine이 0.5초에 걸쳐 어둡게 넘기고, 어두운 동안 대역을 치운다.
+        /// </summary>
+        IEnumerator LostAttack(MoveInfo info, BoardGeometry geo)
+        {
+            Transform head = boarding.Head;
+            Move m = info.Move;
+            Attacker a = head != null ? PrepareAttacker(geo, m, info.Mover.Type, head.position) : null;
+            if (a == null) yield break;
+            LostAttackApproaching = true;
+            try
+            {
+                float sq = geo.SquareSizeWorld;
+                Vector3 me = head.position;
+                me.y = a.Start.y;
+                Vector3 approach = StopBefore(a.Start, me, lostApproachDistance);
+                yield return Slide(a, approach, MoveSeconds(info.Mover.Type, a.Start, approach, sq), null);
+                a.Face(Flat(head.position - a.Root.transform.position));
+                yield return Pose(a, a.Ready, readySeconds * 1.5f, null);   // 무기를 든다
+                yield return new WaitForSeconds(0.15f);
+            }
+            finally { LostAttackApproaching = false; }
+
+            // 화면이 다 어두워질 때까지 기다렸다가 치운다
             float t = 0f;
-            while (t < attackArriveDelay)
+            while (!boarding.IsTransitioning && t < 1f) { t += Time.deltaTime; yield return null; }
+            yield return new WaitForSeconds(0.6f);
+            a.Finish();
+        }
+
+        // ───────────────────────── 공격하는 기물 (대역 + 무기) ─────────────────────────
+
+        /// <summary>공격하는 기물의 대역과 손에 든 무기. 무기는 기물 오른쪽 옆구리(키의 55%)에서 앞을 향한다.</summary>
+        class Attacker
+        {
+            public GameObject Original, Root;
+            public Transform Pivot;
+            public WeaponInstance Weapon;
+            public CaptureGesture Kind;
+            public bool Pawn;
+            public Vector3 Start;
+            public Quaternion Facing = Quaternion.identity;
+            public Vector3 PivotLocalBase;
+            public float Square;
+
+            // 무기 자세 (공격 방향 기준 오일러: x = 아래로 숙임, y = 오른쪽으로 돌림)
+            public Vector3 Carry => new Vector3(55f, 0f, 0f);
+            public Vector3 Ready => Pose(true);
+            public Vector3 Hit => Pose(false);
+
+            Vector3 Pose(bool start)
             {
-                if (skippable && skip.WasPressedThisFrame())
+                if (Pawn) return start ? new Vector3(15f, 65f, 0f) : new Vector3(20f, -60f, 0f);
+                switch (Kind)
                 {
-                    Sound.PlayAt(SoundIds.Shatter, Center(victim));
-                    Destroy(victim);
-                    yield break;
+                    case CaptureGesture.Raise: return start ? new Vector3(60f, 0f, 0f) : new Vector3(-75f, 0f, 0f);
+                    case CaptureGesture.SlashLeft: return start ? new Vector3(10f, 75f, 0f) : new Vector3(10f, -75f, 0f);
+                    case CaptureGesture.DiagonalDownLeft: return start ? new Vector3(-50f, 55f, 0f) : new Vector3(40f, -55f, 0f);
+                    case CaptureGesture.BowDraw: return Vector3.zero;
+                    default: return new Vector3(8f, 0f, 0f);   // 찌르기: 자세는 그대로, 앞으로 내지른다
                 }
-                t += Time.deltaTime;
-                yield return null;
             }
 
-            Vector3 from = geo.SquareTopWorld(info.Move.FromX, info.Move.FromY);
-            Vector3 dir = Flat(Center(victim) - from);
-            if (dir == Vector3.zero) dir = geo.Forward;
-            // 조각이 플레이어 쪽으로 날아오지 않게, 공격 방향과 "플레이어에게서 멀어지는 방향" 중 덜 위험한 쪽
-            Vector3 away = boarding.Head != null ? Flat(Center(victim) - boarding.Head.position) : dir;
-            // 상대가 잡을 때는 진동 없이 소리만 (기획 #8)
-            Vector3 hit = Center(victim);
-            Sound.PlayAt(SoundIds.Swing, hit);   // 공격하는 기물이 휘두름 (깨짐 소리는 ShatterEffect)
-            ShatterEffect.Spawn(victim, away, dir, ShatterStyle.Plain);
-
-            t = 0f;
-            while (t < autoAttackHold)
+            public void Face(Vector3 dir)
             {
-                if (skippable && skip.WasPressedThisFrame()) yield break;
-                t += Time.deltaTime;
+                if (dir == Vector3.zero || Pivot == null) return;
+                Facing = Quaternion.LookRotation(dir, Vector3.up);
+                // 오른쪽 옆구리 위치도 새 방향에 맞춘다
+                Vector3 right = Vector3.Cross(Vector3.up, dir).normalized;
+                Pivot.position = Root.transform.position + Vector3.up * PivotLocalBase.y + right * PivotLocalBase.x;
+            }
+
+            public void SetPose(Vector3 euler, float thrust)
+            {
+                if (Pivot == null) return;
+                Pivot.rotation = Facing * Quaternion.Euler(euler);
+                if (Weapon.Root != null) Weapon.Root.transform.localPosition = new Vector3(0f, 0f, thrust);
+            }
+
+            public void Finish()
+            {
+                if (Root != null) Object.Destroy(Root);
+                if (Original != null) Original.SetActive(true);   // BoardView가 이미 도착 칸에 옮겨 두었다
+                Root = null;
+            }
+        }
+
+        Attacker PrepareAttacker(BoardGeometry geo, Move m, PieceType type, Vector3 target)
+        {
+            GameObject original = geo.FindPieceObject(m.FromX, m.FromY);
+            GameObject standIn = MakeStandIn(original);
+            if (standIn == null) return null;
+
+            var a = new Attacker
+            {
+                Original = original,
+                Root = standIn,
+                Kind = SwingGestureDetector.GestureFor(type),
+                Pawn = type == PieceType.Pawn,
+                Start = standIn.transform.position,
+                Square = geo.SquareSizeWorld,
+            };
+
+            // 무기: 사람 크기 기물(칸 약 1.06m) 기준 실제 크기. 칸이 작으면 같이 줄인다. 폰은 장검을 짧게 (폰의 검)
+            a.Weapon = boarding.CreateWeapon(a.Pawn ? PieceType.Queen : type);
+            if (a.Weapon.Root == null) return a;
+            float scale = Mathf.Clamp(a.Square / 1.0625f, 0.15f, 1.5f) * (a.Pawn ? 0.6f : 1f);
+
+            Bounds b = RendererBounds(standIn);
+            a.PivotLocalBase = new Vector3(0.3f * a.Square, b.min.y - standIn.transform.position.y + b.size.y * 0.55f, 0f);
+            var pivot = new GameObject("AttackerWeaponPivot").transform;
+            pivot.SetParent(standIn.transform, true);
+            a.Pivot = pivot;
+            a.Weapon.Root.transform.SetParent(pivot, false);
+            a.Weapon.Root.transform.localScale = Vector3.one * scale;
+            a.Face(Flat(target - a.Start));
+            a.SetPose(a.Carry, 0f);
+            return a;
+        }
+
+        IEnumerator Slide(Attacker a, Vector3 to, float seconds, System.Func<bool> skipNow)
+        {
+            Vector3 from = a.Root.transform.position;
+            to.y = from.y;
+            if ((to - from).sqrMagnitude < 1e-4f) yield break;
+            a.Face(Flat(to - from));
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (a.Root == null) yield break;
+                if (skipNow != null && skipNow()) { a.Root.transform.position = to; yield break; }
+                a.Root.transform.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / seconds));
                 yield return null;
             }
+            if (a.Root != null) a.Root.transform.position = to;
+        }
+
+        IEnumerator Pose(Attacker a, Vector3 euler, float seconds, System.Func<bool> skipNow)
+        {
+            if (a.Pivot == null) yield break;
+            Quaternion from = Quaternion.Inverse(a.Facing) * a.Pivot.rotation;
+            Quaternion to = Quaternion.Euler(euler);
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (a.Pivot == null || (skipNow != null && skipNow())) yield break;
+                a.Pivot.rotation = a.Facing * Quaternion.Slerp(from, to, Mathf.SmoothStep(0f, 1f, t / seconds));
+                yield return null;
+            }
+            a.SetPose(euler, 0f);
+        }
+
+        /// <summary>무기로 한 번 공격. 룩은 시위를 당겼다 놓아 빛줄기를 쏜다.</summary>
+        IEnumerator Strike(Attacker a, GameObject victim, System.Func<bool> skipNow)
+        {
+            Vector3 hitPoint = Center(victim);
+            if (!a.Pawn && a.Kind == CaptureGesture.BowDraw)
+            {
+                Sound.PlayAt(SoundIds.BowDraw, a.Pivot.position);
+                yield return Wait(0.45f, skipNow);
+                Transform tip = a.Weapon.Tip;
+                BowString.FireBeam(tip != null ? tip.position : a.Pivot.position, hitPoint);
+                yield return Wait(0.2f, skipNow);
+                yield break;
+            }
+
+            Sound.PlayAt(SoundIds.Swing, a.Pivot.position);   // 휘두르는 소리 (상대가 잡을 때는 진동 없이 소리만, 기획 #8)
+            bool thrust = !a.Pawn && a.Kind == CaptureGesture.Thrust;
+            for (float t = 0f; t < swingSeconds; t += Time.deltaTime)
+            {
+                if (a.Pivot == null || skipNow()) yield break;
+                float k = Mathf.SmoothStep(0f, 1f, t / swingSeconds);
+                if (thrust) a.SetPose(a.Ready, Mathf.Sin(k * Mathf.PI) * 0.45f * a.Square);
+                else a.SetPose(Vector3.Lerp(a.Ready, a.Hit, k), 0f);
+                yield return null;
+            }
+            a.SetPose(a.Hit, 0f);
+        }
+
+        void ShatterNow(GameObject victim, Vector3 attackerPos, PieceType attackerType)
+        {
+            if (victim == null) return;
+            Vector3 c = Center(victim);
+            Vector3 dir = Flat(c - attackerPos);
+            // 조각이 플레이어 쪽으로 날아오지 않게
+            Vector3 away = boarding.Head != null ? Flat(c - boarding.Head.position) : dir;
+            if (dir == Vector3.zero) dir = away;
+            ShatterEffect.Spawn(victim, away, dir, StyleFor(SwingGestureDetector.GestureFor(attackerType)));
+        }
+
+        float MoveSeconds(PieceType type, Vector3 from, Vector3 to, float square)
+        {
+            if (type == PieceType.Knight) return knightMoveSeconds;
+            float squares = Flat(to - from) == Vector3.zero ? 0f : Vector3.Distance(new Vector3(from.x, 0, from.z), new Vector3(to.x, 0, to.z)) / Mathf.Max(0.01f, square);
+            return Mathf.Clamp(moveSecondsShort + Mathf.Max(0f, squares - 1f) * moveSecondsPerSquare, moveSecondsShort, moveSecondsMax);
+        }
+
+        static Vector3 StopBefore(Vector3 from, Vector3 target, float distance)
+        {
+            Vector3 d = target - from;
+            d.y = 0f;
+            if (d.magnitude <= distance) return from;   // 이미 바로 앞이면 그 자리에서 공격
+            return from + d - d.normalized * distance;
+        }
+
+        static IEnumerator Wait(float seconds, System.Func<bool> skipNow)
+        {
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (skipNow != null && skipNow()) yield break;
+                yield return null;
+            }
+        }
+
+        static Bounds RendererBounds(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one * 0.1f);
+            Bounds b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b;
         }
 
         // ───────────────────────── 유틸 ─────────────────────────

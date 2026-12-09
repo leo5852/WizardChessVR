@@ -557,9 +557,15 @@ namespace WizardChess.Player
         /// </summary>
         IEnumerator LostRoutine(MoveInfo info)
         {
-            PlayerHaptics.Both(PlayerHaptics.Strong, 0.25f);   // 짧고 묵직하게 (기획 #6)
+            // 기획 #8: 잡는 기물이 내 앞까지 다가와 무기를 들 때까지 기다린다 (CaptureCinematic.LostAttack)
+            yield return null;
+            float waited = 0f;
+            while (CaptureCinematic.LostAttackApproaching && waited < 4f) { waited += Time.deltaTime; yield return null; }
+            if (waited <= 0f) yield return new WaitForSeconds(0.35f);   // 연출이 없는 씬
+
+            // 맞는 순간 대신 화면을 어둡게 넘긴다: 짧고 묵직한 진동 (기획 #6·#8)
+            PlayerHaptics.Both(PlayerHaptics.Strong, 0.25f);
             if (Head != null) Sound.PlayAt(SoundIds.Shatter, Head.position);   // 기획 #9: 잃었을 때는 있는 소리만
-            yield return new WaitForSeconds(0.35f);             // 공격자가 다가오는 모습 (AI 턴 연출 #8에서 다듬음)
 
             IsTransitioning = true;
             CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
@@ -626,6 +632,13 @@ namespace WizardChess.Player
 
         /// <summary>블링크: 어두워짐 → whileDark 실행 → 밝아짐 → 오른손 약한 진동. 입력은 막힌다(IsTransitioning).</summary>
         public IEnumerator BlinkRoutine(Action whileDark) => Blink(whileDark);
+
+        /// <summary>기물 종류에 맞는 무기를 하나 만든다(손에 붙이지 않음). 상대 기물의 공격 연출에 쓴다 (기획 #8).</summary>
+        public WeaponInstance CreateWeapon(PieceType type)
+        {
+            if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
+            return WeaponFactory.Create(type, weapons != null ? weapons.Get(type) : null, defaultWeaponMaterial);
+        }
 
         /// <summary>
         /// 포인터는 무기 끝에서 나가지만(기획 #5), 지휘 패널이 열려 있는 동안은 손에서 쏜다.
