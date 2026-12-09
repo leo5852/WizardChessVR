@@ -354,31 +354,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d2bca008004184fa0966358a67fde888, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Command.VoiceCommand
-  confirmWords:
-  - "\uD655\uC815"
-  - "\uC2E4\uD589"
-  - "\uCD9C\uACA9"
-  - confirm
-  cancelWords:
-  - "\uCDE8\uC18C"
-  - "\uBA48\uCDB0"
-  - "\uADF8\uB9CC"
-  - cancel
-  queenWords:
-  - "\uD038"
-  - "\uC5EC\uC655"
-  - queen
-  knightWords:
-  - "\uB098\uC774\uD2B8"
-  - "\uAE30\uC0AC"
-  - knight
-  rookWords:
-  - "\uB8E9"
-  - rook
-  bishopWords:
-  - "\uBE44\uC20D"
-  - "\uC8FC\uAD50"
-  - bishop
+  matchThreshold: 0.6
   debugPhrase: Knight to F3.
 --- !u!114 &377645371
 MonoBehaviour:
@@ -393,6 +369,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Command.WitVoiceInput
   witConfiguration: {fileID: 0}
+  listenSeconds: 8
+  endOfSpeechSeconds: 1.2
+  speechLevel: 0.02
+  autoProceedAfterFailures: 3
 --- !u!1001 &441087506
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -950,19 +930,19 @@ MonoBehaviour:
   primitiveMaterial: {fileID: 0}
   rigPassesThroughPieces: 1
   whitePiecePrefabs:
-    pawn: {fileID: 104878, guid: 48d5ea4ff810d0e4ea36af7235dd5fd7, type: 3}
-    knight: {fileID: 107724, guid: 7248632fb471af143947a88a47eae959, type: 3}
-    bishop: {fileID: 190264, guid: cd05c23b470229c44a8d53d6e86225f6, type: 3}
-    rook: {fileID: 114028, guid: 43ef2ba32fda59c42a1410ea490d494b, type: 3}
-    queen: {fileID: 103078, guid: 6f38c700bedefe64f8364436528e5c3d, type: 3}
-    king: {fileID: 119820, guid: 9e4e635002b6a524ca896adb28e8e388, type: 3}
+    pawn: {fileID: 5462053988406181070, guid: 6486eb5f9fa4f42cd97038eadbc60c5e, type: 3}
+    knight: {fileID: 6332939200643216664, guid: 58897432bd8c4436eb46ae959a649b0c, type: 3}
+    bishop: {fileID: 3912660480813052101, guid: 45ae7e1f647af46888cfa9f08c5e0537, type: 3}
+    rook: {fileID: 7440166258425921054, guid: eaa37d26c10b24568a72a88a9f5e7c24, type: 3}
+    queen: {fileID: 253791870854760554, guid: a6070444e019747129780c16c8786c4b, type: 3}
+    king: {fileID: 5475648113554607880, guid: 9ec0397ba5a0248d4b630d801f3766d9, type: 3}
   blackPiecePrefabs:
-    pawn: {fileID: 138226, guid: edd4f3477fd5a8b4599bf6c0dac39f1d, type: 3}
-    knight: {fileID: 196802, guid: b6c7ad354ac474944ba26b2895a59759, type: 3}
-    bishop: {fileID: 196866, guid: a71fd906a2159e247ab4d632e46947db, type: 3}
-    rook: {fileID: 125018, guid: 9d3e9c36668dcfe44b524760a4c3a3b5, type: 3}
-    queen: {fileID: 184594, guid: 1f7a3b3d104b8e44cb39f5356ae1d0bb, type: 3}
-    king: {fileID: 130826, guid: 861e95a585868b643bf2e4a1d0ae63b7, type: 3}
+    pawn: {fileID: 4215737880272055806, guid: 659cbab472e3e4c11a6576259c9cde11, type: 3}
+    knight: {fileID: 7115774947824836420, guid: 6b60900e378c648f1887511677b55892, type: 3}
+    bishop: {fileID: 781224273033877262, guid: d97ed15f5509b4cee8a830c9c3910dbd, type: 3}
+    rook: {fileID: 1959769750284986763, guid: f25da5ac3226443a99509dfc910e25ed, type: 3}
+    queen: {fileID: 205784319301373219, guid: 45a2f58dcc8b841bb81dfbea2a01e263, type: 3}
+    king: {fileID: 2064042375290147970, guid: 1db2611544db54b3aa53b985efaad970, type: 3}
   blackMaterialForSharedPrefabs: {fileID: 0}
   autoFitModels: 1
   kingHeightInSquares: 1.6
