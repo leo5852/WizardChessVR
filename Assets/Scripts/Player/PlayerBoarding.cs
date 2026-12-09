@@ -604,6 +604,7 @@ namespace WizardChess.Player
             // 손(컨트롤러)의 자식: 무기는 버튼을 누르지 않아도 늘 손에 있다 (기획 #6)
             w.transform.SetParent(weaponHand, false);
             CurrentWeapon = w;
+            SetHandModelVisible(false);   // 컨트롤러 모양이 무기와 겹쳐 보이지 않게 (무기가 손을 대신한다)
             // 무기 룬도 기물과 같은 발광 색·번짐으로 (보드 밖이라 PieceGlow가 따로 챙기게 한다)
             WizardChess.Environment.PieceGlow.Include(w.transform);
 
@@ -624,10 +625,33 @@ namespace WizardChess.Player
             pointerFromHand = false;   // 패널이 열려 있으면 다음 Update에서 손으로 옮긴다
         }
 
+        // 무기를 쥔 동안 숨겨 둔 오른손 컨트롤러 모양 (컨트롤러 본체·찌르기 포인터 구). 레이저 선은 그대로 둔다
+        readonly List<Renderer> hiddenHandModel = new List<Renderer>();
+
+        void SetHandModelVisible(bool visible)
+        {
+            if (visible)
+            {
+                foreach (var r in hiddenHandModel) if (r != null) r.enabled = true;
+                hiddenHandModel.Clear();
+                return;
+            }
+            if (weaponHand == null) return;
+            foreach (var r in weaponHand.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is LineRenderer || r is TrailRenderer) continue;                              // 레이저·궤적
+                if (CurrentWeapon != null && r.transform.IsChildOf(CurrentWeapon.transform)) continue;   // 무기 자신
+                if (!r.enabled) continue;
+                r.enabled = false;
+                hiddenHandModel.Add(r);
+            }
+        }
+
         void DestroyWeapon()
         {
             if (CurrentWeapon != null) Destroy(CurrentWeapon);
             CurrentWeapon = null;
+            SetHandModelVisible(true);   // 무기가 없으면(탈 기물 고를 때) 컨트롤러 모양을 다시 보여 준다
             CurrentWeaponInfo = default;
             // 무기가 없으면 빈 손에서 포인터가 나간다 (갈아탈 기물 고를 때)
             if (pointer != null) pointer.AttachTo(null);
