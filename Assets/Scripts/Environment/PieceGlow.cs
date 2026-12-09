@@ -10,7 +10,7 @@ namespace WizardChess.Environment
     /// <para>재질 에셋은 건드리지 않고 MaterialPropertyBlock으로 덮어쓴다 (플레이 중 바꾼 값이 에셋에 남지 않게).
     /// 진영은 재질 이름 끝(_White / _Black)으로 가른다. 새로 생긴 기물(승진 등)은 주기적으로 다시 찾아 적용한다.</para>
     /// <para>번짐: 발광 맵(흑백 마스크)을 GPU에서 1/4 크기로 줄여 흐리게 한 뒤, 원래 마스크 위에 max로 겹친 텍스처를
-    /// 기물마다(발광 맵마다) 하나씩 만들어 쓴다. 원래 글자 모양은 그대로 남고 바깥으로만 빛이 번진다.
+    /// 기물마다(발광 맵마다) 하나씩 절반 크기로 만들어 쓴다. 원래 글자 모양은 그대로 남고 바깥으로만 빛이 번진다.
     /// 번짐 값이 바뀔 때만 다시 만든다 (매 프레임 비용 없음). 번짐 반경 0이면 원래 발광 맵을 그대로 쓴다.</para>
     /// <para>HDR이 꺼져 있어 밝기는 1 근처가 적당하고, 1.3을 넘기면 색이 하얗게 날아간다.</para>
     /// </remarks>
@@ -35,6 +35,8 @@ namespace WizardChess.Environment
         [SerializeField] float rescanInterval = 0.5f;
 
         const int Downsample = 4;   // 흐리게 할 때 줄이는 배율 (작게 흐려야 싸고 부드럽다)
+        // 번짐 텍스처는 원래 발광 맵의 절반 크기로 만든다. 1024²를 그대로 쓰면 기물 12종에 약 64MB라 Quest에 부담이 커서, 512²로 약 17MB까지 줄인다
+        const int GlowMapScale = 2;
 
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         static readonly int EmissionMapId = Shader.PropertyToID("_EmissionMap");
@@ -112,7 +114,7 @@ namespace WizardChess.Environment
             if (blurMaterial == null || blurRadius <= 0.01f || blurStrength <= 0.01f) return src;
             if (!glowMaps.TryGetValue(src, out var rt) || rt == null)
             {
-                rt = new RenderTexture(src.width, src.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
+                rt = new RenderTexture(Mathf.Max(8, src.width / GlowMapScale), Mathf.Max(8, src.height / GlowMapScale), 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
                 {
                     name = src.name + " (번짐)", useMipMap = true, autoGenerateMips = true,
                     wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear,
