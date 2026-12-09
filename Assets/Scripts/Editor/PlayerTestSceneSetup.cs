@@ -24,6 +24,7 @@ namespace WizardChess.EditorTools
         const string TestFolder = "Assets/Scenes/Test";
         const string TestScene = TestFolder + "/Test_Boarding.unity";
         const string IntegrationScene = TestFolder + "/Test_Integration.unity";
+        const string CaptureScene = TestFolder + "/Test_Capture.unity";
         const string ResourceFolder = "Assets/Resources/WizardChess";
         const string FadeMaterialPath = ResourceFolder + "/PlayerFade.mat";
 
@@ -33,9 +34,25 @@ namespace WizardChess.EditorTools
         [MenuItem("WizardChess/개발1: 통합 테스트 씬 만들기 (지휘 패널 포함)")]
         public static void CreateIntegration() => Build(IntegrationScene, true);
 
-        static void Build(string testScene, bool recopy)
+        /// <summary>기물별 잡기 연출만 골라 재생하는 씬. 통합 테스트 씬과 같이 만들고 CaptureTestBench를 붙인다.</summary>
+        [MenuItem("WizardChess/개발1: 잡기 연출 테스트 씬 만들기 (기물별)")]
+        public static void CreateCaptureTest()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            var go = Build(CaptureScene, true);
+            if (go == null) return;
+            var bench = Ensure<WizardChess.DevTools.CaptureTestBench>(go);
+            Set(bench, "dev", go.GetComponent<WizardChess.DevTools.DevBoardTools>());
+            Set(bench, "boarding", go.GetComponent<PlayerBoarding>());
+            var scene = go.scene;
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log("[WizardChess] 잡기 연출 테스트 씬 준비 완료: " + CaptureScene
+                      + "\n조작: Play 후 왼쪽 위 버튼 또는 1~6 = 킹·퀸·룩·비숍·나이트·폰, 7 = 방식(상대가 잡기/탑승 기물 잃기/지휘로 잡기/탄 기물로 잡기), 8 = 다시, P = 여섯 기물 연속");
+        }
+
+        static GameObject Build(string testScene, bool recopy)
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return null;
 
             EnsureFadeMaterial();
 
@@ -55,7 +72,7 @@ namespace WizardChess.EditorTools
                 if (!AssetDatabase.CopyAsset(SourceScene, testScene))
                 {
                     Debug.LogError("[WizardChess] " + SourceScene + "을 복사하지 못했습니다.");
-                    return;
+                    return null;
                 }
             }
 
@@ -114,6 +131,7 @@ namespace WizardChess.EditorTools
             Debug.Log("[WizardChess] 테스트 씬 준비 완료: " + testScene
                       + "\n조작: 대국 시작 후 레이저로 탈 기물(폰 제외) 클릭 → 걸어서 칸에 서서 A(F5)로 확인 · 교체는 개발자 도구 창"
                       + (Object.FindAnyObjectByType<WizardChess.Command.CommandPanel>() != null ? " · 지휘 패널 왼손 X(F7)" : ""));
+            return go;
         }
 
         /// <summary>첫 칸에 머티리얼을 넣고 나머지(선택 인자)는 null로 둔 인자 배열</summary>

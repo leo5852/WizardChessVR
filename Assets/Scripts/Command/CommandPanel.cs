@@ -269,8 +269,13 @@ namespace WizardChess.Command
             if (!IsOpen)
             {
                 Piece piece = mode.Flow.GetPiece(x, y);
-                if (piece.IsEmpty || piece.Color != mode.Flow.PlayerColor) return true;
-                if (mode.IsBoardedSquare(x, y)) { mode.RejectBoardedPiece(); return true; }
+                bool ally = !piece.IsEmpty && piece.Color == mode.Flow.PlayerColor;
+                if (!ally || mode.IsBoardedSquare(x, y))
+                {
+                    // 빈 칸·상대 기물·내 자리: 그 칸으로 순간이동 (본인 이동, 12-10 기획 변경). 수는 A로 확정
+                    if (boarding != null) boarding.TryTeleportTo(x, y);
+                    return true;
+                }
                 Open();
             }
             mode.ClickSquare(x, y);

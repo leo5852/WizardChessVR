@@ -109,6 +109,7 @@ namespace WizardChess.Player
 
         ScreenFader fader;
         WeaponPointer pointer;
+        bool pointerFromHand;   // 지휘 패널이 열려 레이를 손에서 쏘는 중
         GameObject hiddenPiece;
         readonly List<Vector2Int> candidates = new List<Vector2Int>();
         bool adapterDisabledByUs;
@@ -449,7 +450,8 @@ namespace WizardChess.Player
         /// <summary>내 탑승 기물이 갈 수 있는 칸 중 플레이 영역 밖 칸이 있으면 보드 맞추기를 안내한다.</summary>
         void CheckRefit()
         {
-            if (!IsBoarded || placer == null || !placer.IsPlaced) return;
+            // 12-10 기획 변경: 보드가 방보다 커서 보드 맞추기는 쓰지 않는다 (순간이동으로 다닌다). 예전 방식일 때만
+            if (!IsBoarded || placer == null || !placer.IsPlaced || !placer.FitToRoom) return;
             bool outside = false;
             foreach (Move m in gameFlow.GetLegalMovesFrom(BoardedX, BoardedY))
                 if (!placer.IsSquareInside(m.ToX, m.ToY)) { outside = true; break; }
@@ -461,6 +463,7 @@ namespace WizardChess.Player
 
         void Update()
         {
+            UpdatePointerOrigin();
             if (!RefitPending || IsTransitioning || Head == null || placer == null) return;
             if (placer.Area.HorizontalDistanceToCenter(Head.position) > refitRadius) return;
 
@@ -554,9 +557,15 @@ namespace WizardChess.Player
         /// </summary>
         IEnumerator LostRoutine(MoveInfo info)
         {
-            PlayerHaptics.Both(PlayerHaptics.Strong, 0.25f);   // 짧고 묵직하게 (기획 #6)
+            // 기획 #8: 잡는 기물이 내 앞까지 다가와 무기를 들 때까지 기다린다 (CaptureCinematic.LostAttack)
+            yield return null;
+            float waited = 0f;
+            while (CaptureCinematic.LostAttackApproaching && waited < 4f) { waited += Time.deltaTime; yield return null; }
+            if (waited <= 0f) yield return new WaitForSeconds(0.35f);   // 연출이 없는 씬
+
+            // 맞는 순간 대신 화면을 어둡게 넘긴다: 짧고 묵직한 진동 (기획 #6·#8)
+            PlayerHaptics.Both(PlayerHaptics.Strong, 0.25f);
             if (Head != null) Sound.PlayAt(SoundIds.Shatter, Head.position);   // 기획 #9: 잃었을 때는 있는 소리만
-            yield return new WaitForSeconds(0.35f);             // 공격자가 다가오는 모습 (AI 턴 연출 #8에서 다듬음)
 
             IsTransitioning = true;
             CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
@@ -607,6 +616,7 @@ namespace WizardChess.Player
             // 무기는 포인터를 겸한다: 빛줄기가 무기 끝에서 나간다 (기획 #5)
             if (pointer == null) pointer = new WeaponPointer(weaponHand);
             pointer.AttachTo(CurrentWeaponInfo.Tip);
+            pointerFromHand = false;   // 패널이 열려 있으면 다음 Update에서 손으로 옮긴다
         }
 
         void DestroyWeapon()
@@ -622,6 +632,41 @@ namespace WizardChess.Player
 
         /// <summary>블링크: 어두워짐 → whileDark 실행 → 밝아짐 → 오른손 약한 진동. 입력은 막힌다(IsTransitioning).</summary>
         public IEnumerator BlinkRoutine(Action whileDark) => Blink(whileDark);
+
+        /// <summary>기물 종류에 맞는 무기를 하나 만든다(손에 붙이지 않음). 상대 기물의 공격 연출에 쓴다 (기획 #8).</summary>
+        public WeaponInstance CreateWeapon(PieceType type)
+        {
+            if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
+            return WeaponFactory.Create(type, weapons != null ? weapons.Get(type) : null, defaultWeaponMaterial);
+        }
+
+        /// <summary>
+        /// 포인터는 무기 끝에서 나가지만(기획 #5), 지휘 패널이 열려 있는 동안은 손에서 쏜다.
+        /// 패널은 눈앞 0.8~1m(기획 #4)라 90cm 무기의 끝이 패널을 지나쳐 버려 레이가 패널에 닿지 않기 때문이다.
+        /// </summary>
+        void UpdatePointerOrigin()
+        {
+            if (pointer == null || CurrentWeaponInfo.Tip == null) return;
+            bool fromHand = IsCommandPanelOpen;
+            if (fromHand == pointerFromHand) return;
+            pointerFromHand = fromHand;
+            pointer.AttachTo(fromHand ? null : CurrentWeaponInfo.Tip);
+        }
+
+        /// <summary>
+        /// 칸 순간이동 (12-10 기획 변경, 로드뷰처럼): 실제 보드의 칸을 트리거로 누르면 그 칸이 발밑에 오도록 블링크한다.
+        /// 걸어간 것과 같아서 수가 아니고, 그 칸에서 A를 눌러야 확정된다. 바라보는 방향은 그대로.
+        /// 내 턴에 탑승한 상태에서만 되고, 블링크·캡처 중에는 받지 않는다.
+        /// </summary>
+        public bool TryTeleportTo(int x, int y)
+        {
+            if (!IsBoarded || IsSelecting || IsTransitioning || CaptureCinematic.IsPlaying) return false;
+            if (!gameFlow.IsPlayerTurn || Head == null || !Geometry.IsValid) return false;
+            if (Geometry.TryWorldToSquare(Head.position, out int hx, out int hy) && hx == x && hy == y) return false;
+            PlayerHaptics.Pulse(true, PlayerHaptics.Weak, 0.04f);
+            StartCoroutine(Blink(() => MoveSquareUnderHead(x, y)));
+            return true;
+        }
 
         /// <summary>
         /// (블링크로 어두운 동안 부른다) 지휘로 잡을 때 잡는 기물로 갈아탄다. 교체 횟수에 세지 않는다(기획 #2).
