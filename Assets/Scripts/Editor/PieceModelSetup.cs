@@ -19,6 +19,8 @@ namespace WizardChess.EditorTools
         const string ScenePath = "Assets/Scenes/ChessScene.unity";
         const float KingHeight = 1.6f;
         const int MaxTextureSize = 1024;
+        const float Smoothness = 0.68f;        // 반질반질한 돌 느낌
+        const float EmissionStrength = 1.3f;   // 룬 발광 세기 (HDR 꺼져 있어 1 근처가 적당)
 
         static readonly (string type, float ratio)[] Pieces =
         {
@@ -107,7 +109,14 @@ namespace WizardChess.EditorTools
                 mat.DisableKeyword("_NORMALMAP");
             }
             mat.SetFloat("_Metallic", 0f);
-            mat.SetFloat("_Smoothness", 0.35f);
+            mat.SetFloat("_Smoothness", Smoothness);
+
+            // 룬·장식처럼 채도 높고 밝은 부분만 스스로 빛나게
+            string emissionPath = MakeEmissionMap(baseMap);
+            mat.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>(emissionPath));
+            mat.SetColor("_EmissionColor", Color.white * EmissionStrength);
+            mat.EnableKeyword("_EMISSION");
+            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
             EditorUtility.SetDirty(mat);
 
             var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
@@ -132,6 +141,32 @@ namespace WizardChess.EditorTools
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, dir + folder + ".prefab");
             Object.DestroyImmediate(root);
             return prefab;
+        }
+
+        /// <summary>기본 텍스처에서 채도·밝기가 높은 픽셀만 남긴 발광 맵을 만든다. 같은 폴더에 *_emission.png로 저장.</summary>
+        static string MakeEmissionMap(string baseMapPath)
+        {
+            string outPath = baseMapPath.Replace("_texture.png", "_emission.png");
+            var src = new Texture2D(2, 2);
+            src.LoadImage(File.ReadAllBytes(baseMapPath));
+            var px = src.GetPixels32();
+            var dst = new Color32[px.Length];
+            for (int i = 0; i < px.Length; i++)
+            {
+                Color.RGBToHSV(px[i], out _, out float s, out float v);
+                // 경계를 부드럽게: 채도 0.45~0.65, 밝기 0.55~0.8 사이에서 점점 켜짐
+                float k = Mathf.Clamp01((s - 0.45f) / 0.2f) * Mathf.Clamp01((v - 0.55f) / 0.25f);
+                dst[i] = Color32.Lerp(new Color32(0, 0, 0, 255), px[i], k);
+            }
+            var tex = new Texture2D(src.width, src.height, TextureFormat.RGB24, false);
+            tex.SetPixels32(dst);
+            tex.Apply();
+            File.WriteAllBytes(outPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(src);
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(outPath);
+            SetupTexture(outPath, false);
+            return outPath;
         }
 
         static void SetupTexture(string path, bool normal)
