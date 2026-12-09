@@ -654,7 +654,7 @@ namespace WizardChess.Command
             if (parchment)
             {
                 ink = theme.ink;
-                cardColor = new Color(ink.r, ink.g, ink.b, 0.07f);
+                cardColor = new Color(ink.r, ink.g, ink.b, 0.08f);
                 bg = NewImage("Background", rootRect, Color.white, theme.scrollSprite);
                 bg.type = Image.Type.Sliced;
                 float spriteHeight = theme.scrollSprite.rect.height;
@@ -706,7 +706,7 @@ namespace WizardChess.Command
                 PlaceTop(voiceHeader.rectTransform, FrameTop + 300, ButtonWidth, 28, -ColumnX);
 
                 // 문장 영역을 누르면 다시 듣는다 (기획 #6, 왼손 X와 같다)
-                var listenArea = NewRounded("VoiceArea", root, Tint(new Color(1f, 1f, 1f, 0.04f)), ButtonRadius);
+                var listenArea = NewRounded("VoiceArea", root, TintFill(new Color(1f, 1f, 1f, 0.04f)), ButtonRadius);
                 PlaceTop(listenArea.rectTransform, FrameTop + 330, ButtonWidth + 16, 168, -ColumnX);
                 listenArea.raycastTarget = true;
                 var listenButton = listenArea.gameObject.AddComponent<Button>();
@@ -1005,6 +1005,14 @@ namespace WizardChess.Command
         {
             if (!parchment || c.r + c.g + c.b < 2.2f) return c;
             return new Color(ink.r, ink.g, ink.b, c.a);
+        }
+
+        /// <summary>면(상자)용: 어두운 배경에서 아주 옅게(4%) 쓰던 상자는 양피지에서 안 보이므로 잉크로 조금 진하게</summary>
+        Color TintFill(Color c)
+        {
+            Color t = Tint(c);
+            if (parchment && t != c) t.a = Mathf.Max(c.a * 3f, 0.14f);
+            return t;
         }
 
         /// <summary>글자용: 잉크 색으로 바꾸고, 어두운 배경에서 흐리게(반투명) 쓰던 글자는 양피지에서 너무 옅어지므로 진하게</summary>
