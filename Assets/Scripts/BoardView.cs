@@ -125,6 +125,9 @@ namespace WizardChess
             SpawnAllPieces();
             built = true;
 
+            // 차례 표시를 양피지 스크롤 위 잉크 글자로 (UI 테마가 있을 때만)
+            WizardChess.UI.ScrollBackdrop.Attach(statusText);
+
             if (rigPassesThroughPieces)
             {
                 int triggers = 0;

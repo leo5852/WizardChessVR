@@ -68,6 +68,7 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | `WeaponPointer` | 오른손 원거리 레이 시작점을 무기 끝으로, 캡처 중 끄기 |
 | `BowString` | 룩 활 시위(왼손 따라 당겨짐, 상대 룩은 `scriptedPull`), 당기는 동안 화살 걸림, 놓으면 화살이 빛줄기를 끌며 날아감 |
 | `MagicOrb` | 비숍 빛 구체: 지팡이 끝 → 잡힐 기물 주위 두 바퀴 → 내리꽂힘 (진영 색, 점광원·꼬리) |
+| `ScrollPanel` · `ScrollBackdrop` · `UiTheme` | UI 공통: 양피지 스크롤 위 잉크 글자 (안내 바, 바닥 글자, 차례 표시). 테마가 없으면 예전 모양 |
 | `BoardGeometry` | 칸 좌표 ↔ 월드·로컬 위치, 칸의 기물 오브젝트 찾기 |
 
 ## 사운드 (기획 #9)

@@ -11,4 +11,7 @@ Assets/Art/Pieces/*.png filter=lfs diff=lfs merge=lfs -text
 # 무기 3D 에셋 (Meshy 원본 fbx·텍스처·발광 맵)
 Assets/Art/Weapons/**/*.fbx filter=lfs diff=lfs merge=lfs -text
 Assets/Art/Weapons/**/*.png filter=lfs diff=lfs merge=lfs -text
+# UI 3D 에셋 (Meshy 양피지 스크롤 등)
+Assets/Art/UI/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+Assets/Art/UI/**/*.png filter=lfs diff=lfs merge=lfs -text
 Assets/Art/Board/*.png filter=lfs diff=lfs merge=lfs -text
