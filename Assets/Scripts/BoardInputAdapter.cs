@@ -125,6 +125,12 @@ namespace WizardChess
         /// 클릭 방식 입력 (포인터, 마우스, 나중에 지휘 패널).
         /// 선택이 있고 합법 목적지면 수를 내고, 내 기물이면 선택하고, 그 외에는 선택을 푼다.
         /// </summary>
+        /// <summary>
+        /// 실제 보드 클릭을 대신 처리할 곳 (지휘 패널이 넣는다). true를 돌려주면 아래 기본 처리(선택·바로 두기)를 하지 않는다.
+        /// 기획 #3·#6: 실제 보드에서 고른 수도 바로 두지 않고 패널의 대기 수가 되어 영창·진행 버튼으로 확정한다.
+        /// </summary>
+        public Func<int, int, bool> ClickHandler;
+
         public void HandleSquareClicked(int x, int y)
         {
             Piece piece = gameFlow.GetPiece(x, y);
@@ -136,6 +142,7 @@ namespace WizardChess
                           + (gameFlow.SideToMove != gameFlow.PlayerColor ? "  → 무시됨: 내 차례 아님" : ""));
 
             if (!gameFlow.IsPlayerTurn) return;
+            if (ClickHandler != null && ClickHandler(x, y)) return;
 
             // 두 번째 클릭: 선택한 기물의 목적지면 수를 낸다.
             if (TryMoveSelectedTo(x, y)) return;

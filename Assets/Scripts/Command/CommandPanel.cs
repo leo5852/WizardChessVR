@@ -7,6 +7,7 @@ using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using WizardChess.Audio;
 using WizardChess.Core;
+using WizardChess.Player;
 using WizardChess.UI;
 
 namespace WizardChess.Command
@@ -66,6 +67,13 @@ namespace WizardChess.Command
         [Tooltip("3D 기물이나 보드에 가려지지 않게 패널을 항상 위에 그린다 (탑승해서 기물이 클 때 필요)")]
         [SerializeField] bool alwaysOnTop = true;
 
+        [Header("길게 눌러 탑승 교체 (기획 #4·#6)")]
+        [Tooltip("이만큼 누르고 있으면 그 기물로 갈아탄다 (초)")]
+        [SerializeField] float longPressSeconds = 1f;
+        [Tooltip("이보다 짧게 누르면 원을 보이지 않는다 (보통 클릭에 원이 번쩍이지 않게)")]
+        [SerializeField] float longPressShowAfter = 0.15f;
+        [SerializeField] Color longPressColor = new Color(0.35f, 0.65f, 1f, 0.8f);
+
         [Header("색")]
         [SerializeField] Color panelColor = new Color(0.12f, 0.1f, 0.09f, 0.94f);
         [SerializeField] Color cardColor = new Color(1f, 1f, 1f, 0.06f);
@@ -114,9 +122,18 @@ namespace WizardChess.Command
         bool dirty = true;
         Material imageMaterial, textMaterial;   // alwaysOnTop일 때 깊이 검사를 끈 재질
 
+        // 탑승 연결 (개발 1)
+        PlayerBoarding boarding;
+        BoardInputAdapter boardInput;
+        int holdCol = -1, holdRow = -1;
+        float holdStart;
+        bool holdCanSwap, holdWarned;
+        bool suppressNextClick;   // 길게 누르기를 마친 뒤 손을 뗄 때 오는 클릭은 버린다
+
         class CellView
         {
             public Image Square, Ring, Disc, Icon, Dot;
+            public Image Hold;   // 길게 누르기 원 (차오름)
             public TMP_Text Letter;
         }
 
@@ -129,6 +146,8 @@ namespace WizardChess.Command
             mode = GetComponent<CommandMode>();
             voice = GetComponent<VoiceCommand>();
             mic = GetComponent<WitVoiceInput>();
+            boarding = FindAnyObjectByType<PlayerBoarding>();
+            boardInput = FindAnyObjectByType<BoardInputAdapter>();
             circleSprite = MakeCircleSprite(64);
             roundedSprite = MakeRoundedSprite(128, RoundedSpriteRadius);
             Build();
@@ -151,6 +170,7 @@ namespace WizardChess.Command
             toggleAction.Enable();
             backAction.performed += OnBack;
             backAction.Enable();
+            if (boardInput != null) boardInput.ClickHandler = HandleBoardClick;
         }
 
         void OnDisable()
@@ -161,6 +181,8 @@ namespace WizardChess.Command
             toggleAction.Disable();
             backAction.performed -= OnBack;
             backAction.Disable();
+            if (boardInput != null && boardInput.ClickHandler == HandleBoardClick) boardInput.ClickHandler = null;
+            CancelHold();
         }
 
         void OnDestroy()
@@ -182,6 +204,7 @@ namespace WizardChess.Command
         void Update()
         {
             if (!IsOpen) return;
+            UpdateHold();
             // 기권 확인 시간이 지나면 버튼 글자를 되돌린다
             if (resignArmedUntil > 0f && Time.unscaledTime > resignArmedUntil)
             {
@@ -203,6 +226,7 @@ namespace WizardChess.Command
         {
             PlaceInFrontOfHead();
             panelRoot.SetActive(true);
+            suppressNextClick = false;
             dirty = true;
             Refresh();
         }
@@ -211,14 +235,107 @@ namespace WizardChess.Command
         {
             panelRoot.SetActive(false);
             resignArmedUntil = -1f;
+            CancelHold();
         }
 
-        void OnToggle(InputAction.CallbackContext _) => Toggle();
+        /// <summary>
+        /// 지금은 패널 입력을 받지 않는다: 캡처 연출 중(기획 #6 "A·B·Y 무시"), 블링크 중(#3 "입력을 받지 않음"),
+        /// 탑승 기물을 고르는 중(고르기 전에는 내 턴이 시작되지 않는다, #4).
+        /// </summary>
+        bool InputBlocked => CaptureCinematic.IsPlaying
+                             || (boarding != null && (boarding.IsTransitioning || boarding.IsSelecting));
+
+        void OnToggle(InputAction.CallbackContext _)
+        {
+            if (InputBlocked) return;
+            Toggle();
+        }
 
         // 패널이 열려 있을 때(지휘 중)만 받는다. 본인 이동에서 B는 아무 일도 하지 않는다 (기획 #6)
         void OnBack(InputAction.CallbackContext _)
         {
-            if (IsOpen) mode.Back();
+            if (IsOpen && !InputBlocked) mode.Back();
+        }
+
+        // ───────────────────────── 실제 보드 클릭 (기획 #3·#6) ─────────────────────────
+
+        /// <summary>
+        /// 실제 보드 클릭. 바로 두지 않고 패널과 같은 흐름(지정 → 칸 → 영창·진행 버튼)으로 처리한다.
+        /// 본인 이동 중(패널 닫힘)에 아군 기물을 클릭하면 패널이 열리며 그 기물이 지정된다. 아군이 아닌 칸은 반응하지 않는다.
+        /// </summary>
+        bool HandleBoardClick(int x, int y)
+        {
+            if (InputBlocked) return true;
+            if (!IsOpen)
+            {
+                Piece piece = mode.Flow.GetPiece(x, y);
+                if (piece.IsEmpty || piece.Color != mode.Flow.PlayerColor) return true;
+                if (mode.IsBoardedSquare(x, y)) { mode.RejectBoardedPiece(); return true; }
+                Open();
+            }
+            mode.ClickSquare(x, y);
+            return true;
+        }
+
+        // ───────────────────────── 길게 눌러 탑승 교체 (기획 #4·#6) ─────────────────────────
+
+        void OnCellDown(int col, int row)
+        {
+            CancelHold();
+            if (boarding == null || InputBlocked) return;
+            BoardSquare(col, row, mode.Flow.PlayerColor == PieceColor.Black, out int x, out int y);
+            Piece piece = mode.Flow.GetPiece(x, y);
+            if (piece.IsEmpty || piece.Color != mode.Flow.PlayerColor) return;
+            holdCol = col;
+            holdRow = row;
+            holdStart = Time.unscaledTime;
+            holdWarned = false;
+            // 폰·지금 탄 기물·이미 갈아탄 턴이면 원이 차지 않는다
+            holdCanSwap = boarding.WhyCannotSwap(x, y) == null;
+        }
+
+        void OnCellReleased(int col, int row)
+        {
+            if (col == holdCol && row == holdRow) CancelHold();
+        }
+
+        void CancelHold()
+        {
+            if (holdCol >= 0 && cells[holdCol, holdRow] != null && cells[holdCol, holdRow].Hold != null)
+                cells[holdCol, holdRow].Hold.enabled = false;
+            holdCol = holdRow = -1;
+        }
+
+        void UpdateHold()
+        {
+            if (holdCol < 0) return;
+            if (InputBlocked) { CancelHold(); return; }
+            float t = (Time.unscaledTime - holdStart) / Mathf.Max(0.1f, longPressSeconds);
+            BoardSquare(holdCol, holdRow, mode.Flow.PlayerColor == PieceColor.Black, out int x, out int y);
+
+            if (!holdCanSwap)
+            {
+                // 이번 턴에 이미 갈아탔으면 원 없이 안내만 (기획 #4). 폰·지금 탄 기물은 아무 반응 없음
+                if (t >= 1f && !holdWarned)
+                {
+                    holdWarned = true;
+                    if (boarding.SwapUsedThisTurn && boarding.Hint != null)
+                        boarding.Hint.Show("이번 턴에는 이미 갈아탔습니다", 1.5f, HintStyle.Muted);
+                    suppressNextClick = true;
+                }
+                return;
+            }
+
+            Image ring = cells[holdCol, holdRow].Hold;
+            ring.enabled = t * longPressSeconds >= longPressShowAfter;
+            ring.fillAmount = Mathf.Clamp01(t);
+            if (t < 1f) return;
+
+            // 원이 다 찼다: 갈아탄다. 블링크가 시작되며 패널이 닫힌다 (PlayerBoarding)
+            CancelHold();
+            suppressNextClick = true;
+            mode.Cancel();
+            boarding.TrySwap(x, y);
         }
 
         void PlaceInFrontOfHead()
@@ -462,6 +579,8 @@ namespace WizardChess.Command
 
         void OnCellClicked(int col, int row)
         {
+            if (suppressNextClick) { suppressNextClick = false; return; }
+            if (InputBlocked) return;
             BoardSquare(col, row, mode.Flow.PlayerColor == PieceColor.Black, out int x, out int y);
             mode.ClickSquare(x, y);
         }
@@ -651,6 +770,22 @@ namespace WizardChess.Command
                     button.colors = colors;
                     button.navigation = new Navigation { mode = Navigation.Mode.None };
                     button.onClick.AddListener(() => OnCellClicked(c, r));
+
+                    var press = v.Square.gameObject.AddComponent<PanelCellPress>();
+                    press.Col = c;
+                    press.Row = r;
+                    press.Down = OnCellDown;
+                    press.Released = OnCellReleased;
+
+                    // 길게 누르기 원: 기물 뒤에서 위부터 시계 방향으로 차오른다
+                    v.Hold = NewImage("Hold", rt, longPressColor, circleSprite);
+                    Center(v.Hold.rectTransform, Cell - 4);
+                    v.Hold.type = Image.Type.Filled;
+                    v.Hold.fillMethod = Image.FillMethod.Radial360;
+                    v.Hold.fillOrigin = (int)Image.Origin360.Top;
+                    v.Hold.fillClockwise = true;
+                    v.Hold.fillAmount = 0f;
+                    v.Hold.enabled = false;
 
                     v.Dot = NewImage("Target", rt, targetColor, circleSprite);
                     Center(v.Dot.rectTransform, 20);

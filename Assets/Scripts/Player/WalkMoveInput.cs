@@ -52,8 +52,9 @@ namespace WizardChess.Player
         void Update()
         {
             GameFlow flow = boarding != null ? boarding.Flow : null;
+            // 지휘 모드(패널 열림)에서는 탑승 기물의 칸 표시를 숨기고 A도 받지 않는다 (기획 #3 "두 모드 오가기", #6)
             if (flow == null || !boarding.IsBoarded || boarding.IsTransitioning || boarding.IsSelecting || !flow.IsPlayerTurn
-                || boarding.Head == null || !boarding.Geometry.IsValid)
+                || boarding.Head == null || !boarding.Geometry.IsValid || boarding.IsCommandPanelOpen)
             {
                 HideAll();
                 return;

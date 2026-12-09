@@ -304,6 +304,7 @@ namespace WizardChess.Player
                     candidates.Add(new Vector2Int(x, y));
                 }
             if (candidates.Count == 0) return;   // 킹은 잡히지 않으므로 대국 중에는 일어나지 않는다
+            CloseCommandPanel();   // 탑승 기물을 고르는 동안은 지휘하지 않는다
 
             CurrentSelectReason = reason;
 
@@ -398,6 +399,16 @@ namespace WizardChess.Player
         {
             if (commandPanel == null) commandPanel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
             if (commandPanel != null && commandPanel.IsOpen) commandPanel.Close();
+        }
+
+        /// <summary>지휘 패널이 열려 있는지 (= 지휘 모드). 열려 있으면 본인 이동의 바닥 표시와 A 확인을 멈춘다 (기획 #3·#6).</summary>
+        public bool IsCommandPanelOpen
+        {
+            get
+            {
+                if (commandPanel == null) commandPanel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
+                return commandPanel != null && commandPanel.IsOpen;
+            }
         }
 
         IEnumerator Blink(Action whileDark)

@@ -22,6 +22,8 @@ namespace WizardChess.Command
         [SerializeField] BoardInputAdapter input;
         [Tooltip("대기 수를 3D 보드에 표시할 때 사용. 비워두면 GameFlow 오브젝트에서 찾음")]
         [SerializeField] BoardView boardView;
+        [Tooltip("내 탑승 기물 판정용 (개발 1). 비워두면 씬에서 찾는다. 없는 씬이면 제한 없음")]
+        [SerializeField] PlayerBoarding boarding;
 
         // ───────────────────────── 상태 ─────────────────────────
 
@@ -62,6 +64,18 @@ namespace WizardChess.Command
             if (input == null && gameFlow != null) input = gameFlow.GetComponent<BoardInputAdapter>();
             if (input == null) input = FindAnyObjectByType<BoardInputAdapter>();
             if (boardView == null && gameFlow != null) boardView = gameFlow.GetComponent<BoardView>();
+            if (boarding == null) boarding = FindAnyObjectByType<PlayerBoarding>();
+        }
+
+        /// <summary>내가 탄 기물의 칸인지 (그 기물은 지휘로 움직이지 않고 걸어서 옮긴다, 기획 #3)</summary>
+        public bool IsBoardedSquare(int x, int y) => boarding != null && boarding.IsBoardedSquare(x, y);
+
+        /// <summary>내 탑승 기물을 지정하려 했다: 지정하지 않고 "직접 이동하세요" (기획 #3 특수한 경우, #4 안 되는 조작)</summary>
+        public void RejectBoardedPiece()
+        {
+            if (boarding != null && boarding.Hint != null) boarding.Hint.Show("직접 이동하세요", 1f, HintStyle.Muted);
+            PlayerHaptics.Error();
+            Denied?.Invoke();   // 불가 소리 (GameSounds)
         }
 
         void OnEnable()
@@ -125,6 +139,7 @@ namespace WizardChess.Command
             Piece piece = gameFlow.GetPiece(x, y);
             if (!piece.IsEmpty && piece.Color == gameFlow.PlayerColor)
             {
+                if (IsBoardedSquare(x, y)) { RejectBoardedPiece(); return; }   // 지금 지정은 그대로 둔다
                 if (x == selectedX && y == selectedY && !pendingMove.HasValue) { Cancel(); return; }   // 같은 기물 다시 누르면 해제
                 input.Select(x, y);   // HandleSelectionChanged로 돌아와 상태가 갱신된다
             }
