@@ -29,7 +29,7 @@ namespace WizardChess.Player
     /// <para>속도는 XR Origin 기준(트래킹 공간 = 실제 m/s)으로 재고, 방향은 플레이어가 지금 보는 방향 기준이다.</para>
     /// <para>약하게 휘두르면 Weak(기물이 살짝 흔들리고 약한 진동). 다시 휘두르면 된다.</para>
     /// <para>룩: 왼손 그립을 누른 채 왼손을 오른손에서 충분히(기본 30cm) 떨어뜨렸다가 놓으면 성공. 조준은 보지 않는다.</para>
-    /// <para>개발용: F8 = 바로 성공, F6을 누르고 있다가 떼면 룩 시위(에디터·시뮬레이터 테스트용).</para>
+    /// <para>개발용: F4 = 바로 성공, F6을 누르고 있다가 떼면 룩 시위(에디터·시뮬레이터 테스트용).</para>
     /// </remarks>
     public class SwingGestureDetector : MonoBehaviour
     {
@@ -75,7 +75,7 @@ namespace WizardChess.Player
             if (boarding == null) boarding = FindAnyObjectByType<PlayerBoarding>();
             leftGrip = new InputAction("BowGrip", InputActionType.Button);
             leftGrip.AddBinding("<XRController>{LeftHand}/{GripButton}");
-            debugSuccess = new InputAction("DebugCaptureSuccess", InputActionType.Button, "<Keyboard>/f8");
+            debugSuccess = new InputAction("DebugCaptureSuccess", InputActionType.Button, "<Keyboard>/f4");
             debugBow = new InputAction("DebugBowDraw", InputActionType.Button, "<Keyboard>/f6");
         }
 

@@ -2,6 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using WizardChess.Audio;
 using WizardChess.Core;
 
 namespace WizardChess.Player
@@ -63,6 +64,7 @@ namespace WizardChess.Player
         void OnDisable()
         {
             skip.Disable();
+            IsPlaying = false;
             guide.Hide();
             if (flow != null) flow.RemovePresenter(this);
         }
@@ -71,7 +73,21 @@ namespace WizardChess.Player
 
         // ───────────────────────── 연출 ─────────────────────────
 
+        /// <summary>
+        /// 캡처 연출 중이면 true. 기획 #6: 캡처 중에는 A·B·Y를 무시한다 → 지휘 패널(Y 열기, B 뒤로)은 이 값이 true면 입력을 받지 않으면 된다.
+        /// (A는 폰 공격 건너뛰기에만 여기서 쓴다)
+        /// </summary>
+        public static bool IsPlaying { get; private set; }
+
         public IEnumerator PresentMove(MoveInfo info)
+        {
+            if (!info.IsCapture) yield break;
+            IsPlaying = true;
+            try { yield return Present(info); }
+            finally { IsPlaying = false; }
+        }
+
+        IEnumerator Present(MoveInfo info)
         {
             if (!info.IsCapture || boarding == null) yield break;
             BoardGeometry geo = boarding.Geometry;
@@ -90,7 +106,11 @@ namespace WizardChess.Player
             // BoardView가 움직이기 전에 오브젝트를 찾아 둔다
             GameObject moverObject = geo.FindPieceObject(m.FromX, m.FromY);
             GameObject victim = MakeStandIn(geo.FindPieceObject(info.CaptureX, info.CaptureY));
-            if (victim == null) yield break;
+            if (victim == null)
+            {
+                Sound.PlayAt(SoundIds.Shatter, geo.SquareTopWorld(info.CaptureX, info.CaptureY));
+                yield break;
+            }
 
             if (byBoarded)
             {
@@ -139,6 +159,7 @@ namespace WizardChess.Player
 
             float start = Time.time, nextPull = 0f;
             bool emphasized = false;
+            bool wasDrawing = false;
             while (true)
             {
                 guide.Tick();
@@ -149,8 +170,13 @@ namespace WizardChess.Player
                     ShowHint(line);
                 }
 
+                // 룩: 당기기 시작하면 시위 소리 (FX-04)
+                bool drawing = kind == CaptureGesture.BowDraw && gesture != null && gesture.IsDrawing;
+                if (drawing && !wasDrawing) Sound.PlayAt(SoundIds.BowDraw, SwingPosition());
+                wasDrawing = drawing;
+
                 // 룩: 당기는 동안 왼손 진동, 당길수록 세게
-                if (kind == CaptureGesture.BowDraw && gesture != null && gesture.IsDrawing && Time.time >= nextPull)
+                if (drawing && Time.time >= nextPull)
                 {
                     nextPull = Time.time + 0.1f;
                     PlayerHaptics.Pulse(false, Mathf.Lerp(PlayerHaptics.Weak, PlayerHaptics.Medium, gesture.DrawRatio), 0.06f);
@@ -179,7 +205,11 @@ namespace WizardChess.Player
                 yield return new WaitForSeconds(0.2f);
                 PlayerHaptics.Both(PlayerHaptics.Strong, 0.2f);   // 룩은 양손
             }
-            else PlayerHaptics.Pulse(true, PlayerHaptics.Strong, 0.2f);   // 타격: 오른손 강, 약 0.2초
+            else
+            {
+                Sound.PlayAt(SoundIds.Swing, SwingPosition());   // FX-02
+                PlayerHaptics.Pulse(true, PlayerHaptics.Strong, 0.2f);   // 타격: 오른손 강, 약 0.2초
+            }
 
             Transform head = boarding.Head;
             Vector3 away = Flat(center - head.position);
@@ -204,7 +234,12 @@ namespace WizardChess.Player
             float t = 0f;
             while (t < attackArriveDelay)
             {
-                if (skippable && skip.WasPressedThisFrame()) { Destroy(victim); yield break; }
+                if (skippable && skip.WasPressedThisFrame())
+                {
+                    Sound.PlayAt(SoundIds.Shatter, Center(victim));
+                    Destroy(victim);
+                    yield break;
+                }
                 t += Time.deltaTime;
                 yield return null;
             }
@@ -214,8 +249,10 @@ namespace WizardChess.Player
             if (dir == Vector3.zero) dir = geo.Forward;
             // 조각이 플레이어 쪽으로 날아오지 않게, 공격 방향과 "플레이어에게서 멀어지는 방향" 중 덜 위험한 쪽
             Vector3 away = boarding.Head != null ? Flat(Center(victim) - boarding.Head.position) : dir;
+            // 상대가 잡을 때는 진동 없이 소리만 (기획 #8)
+            Vector3 hit = Center(victim);
+            Sound.PlayAt(SoundIds.Swing, hit);   // 공격하는 기물이 휘두름 (깨짐 소리는 ShatterEffect)
             ShatterEffect.Spawn(victim, away, dir, ShatterStyle.Plain);
-            // 상대가 잡을 때는 진동 없이 소리만 (기획 #8) → 소리는 사운드 작업에서
 
             t = 0f;
             while (t < autoAttackHold)
@@ -272,6 +309,14 @@ namespace WizardChess.Player
                 yield return null;
             }
             if (t != null) t.rotation = baseRot;
+        }
+
+        Vector3 SwingPosition()
+        {
+            Transform tip = boarding.CurrentWeaponInfo.Tip;
+            if (tip != null) return tip.position;
+            if (boarding.WeaponHand != null) return boarding.WeaponHand.position;
+            return boarding.Head != null ? boarding.Head.position : transform.position;
         }
 
         static ShatterStyle StyleFor(CaptureGesture g)

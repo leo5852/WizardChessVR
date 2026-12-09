@@ -10,39 +10,56 @@ using WizardChess.Player;
 namespace WizardChess.EditorTools
 {
     /// <summary>
-    /// 메뉴 "WizardChess > 개발1: 탑승 테스트 씬 만들기".
+    /// 메뉴 "WizardChess > 개발1: 탑승 테스트 씬 만들기" / "개발1: 통합 테스트 씬 만들기 (지휘 패널 포함)".
     /// ChessScene을 복사해 개인 테스트 씬을 만들고, 플레이어 체험 컴포넌트를 붙이고 연결까지 한다.
     /// </summary>
     /// <remarks>
     /// ChessScene.unity는 개발 2만 수정하기로 했으므로 원본은 건드리지 않는다.
-    /// 이미 테스트 씬이 있으면 복사는 건너뛰고, 빠진 컴포넌트와 연결만 채운다(여러 번 눌러도 안전).
+    /// 탑승 테스트 씬: 이미 있으면 복사는 건너뛰고, 빠진 컴포넌트와 연결만 채운다(여러 번 눌러도 안전).
+    /// 통합 테스트 씬: 개발 2의 지휘 패널 등 ChessScene 최신 내용을 그대로 쓰도록 누를 때마다 ChessScene에서 새로 복사한다.
     /// </remarks>
     public static class PlayerTestSceneSetup
     {
         const string SourceScene = "Assets/Scenes/ChessScene.unity";
         const string TestFolder = "Assets/Scenes/Test";
         const string TestScene = TestFolder + "/Test_Boarding.unity";
+        const string IntegrationScene = TestFolder + "/Test_Integration.unity";
         const string ResourceFolder = "Assets/Resources/WizardChess";
         const string FadeMaterialPath = ResourceFolder + "/PlayerFade.mat";
 
         [MenuItem("WizardChess/개발1: 탑승 테스트 씬 만들기")]
-        public static void CreateOrUpdate()
+        public static void CreateOrUpdate() => Build(TestScene, false);
+
+        [MenuItem("WizardChess/개발1: 통합 테스트 씬 만들기 (지휘 패널 포함)")]
+        public static void CreateIntegration() => Build(IntegrationScene, true);
+
+        static void Build(string testScene, bool recopy)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
             EnsureFadeMaterial();
 
-            if (AssetDatabase.LoadAssetAtPath<SceneAsset>(TestScene) == null)
+            bool exists = AssetDatabase.LoadAssetAtPath<SceneAsset>(testScene) != null;
+            if (exists && recopy)
+            {
+                // 열려 있는 씬을 덮어쓰지 않게 먼저 원본으로 옮겨 둔다.
+                // 지우고 새로 만들면 .meta의 GUID가 매번 바뀌므로 내용만 덮어쓴다.
+                if (EditorSceneManager.GetActiveScene().path == testScene)
+                    EditorSceneManager.OpenScene(SourceScene, OpenSceneMode.Single);
+                File.Copy(SourceScene, testScene, true);
+                AssetDatabase.ImportAsset(testScene, ImportAssetOptions.ForceUpdate);
+            }
+            if (!exists)
             {
                 if (!AssetDatabase.IsValidFolder(TestFolder)) AssetDatabase.CreateFolder("Assets/Scenes", "Test");
-                if (!AssetDatabase.CopyAsset(SourceScene, TestScene))
+                if (!AssetDatabase.CopyAsset(SourceScene, testScene))
                 {
                     Debug.LogError("[WizardChess] " + SourceScene + "을 복사하지 못했습니다.");
                     return;
                 }
             }
 
-            var scene = EditorSceneManager.OpenScene(TestScene, OpenSceneMode.Single);
+            var scene = EditorSceneManager.OpenScene(testScene, OpenSceneMode.Single);
 
             var go = GameObject.Find("PlayerExperience");
             if (go == null) go = new GameObject("PlayerExperience");
@@ -57,6 +74,7 @@ namespace WizardChess.EditorTools
             var placer = Ensure<RoomBoardPlacer>(go);
             var markers = Ensure<FloorMarkers>(go);
             var fader = Ensure<NearPieceFader>(go);
+            var steps = Ensure<PlayerFootsteps>(go);
 
             var flow = Object.FindAnyObjectByType<GameFlow>();
             var view = Object.FindAnyObjectByType<BoardView>();
@@ -77,6 +95,7 @@ namespace WizardChess.EditorTools
             Set(markers, "boardView", view);
             Set(markers, "labelFont", FindKoreanFont());
             Set(fader, "boarding", boarding);
+            Set(steps, "boarding", boarding);
             Set(walk, "boarding", boarding);
             Set(input, "boarding", boarding);
             Set(gesture, "boarding", boarding);
@@ -92,8 +111,9 @@ namespace WizardChess.EditorTools
             string missing = (flow == null ? " GameFlow" : "") + (view == null ? " BoardView" : "")
                              + (adapter == null ? " BoardInputAdapter" : "") + (origin == null ? " XROrigin" : "");
             if (missing.Length > 0) Debug.LogWarning("[WizardChess] 테스트 씬에서 찾지 못한 것:" + missing);
-            Debug.Log("[WizardChess] 탑승 테스트 씬 준비 완료: " + TestScene
-                      + "\n조작: 대국 시작 후 레이저로 탈 기물(폰 제외) 클릭 → 걸어서 칸에 서서 A(F5)로 확인 · 교체는 개발자 도구 창");
+            Debug.Log("[WizardChess] 테스트 씬 준비 완료: " + testScene
+                      + "\n조작: 대국 시작 후 레이저로 탈 기물(폰 제외) 클릭 → 걸어서 칸에 서서 A(F5)로 확인 · 교체는 개발자 도구 창"
+                      + (Object.FindAnyObjectByType<WizardChess.Command.CommandPanel>() != null ? " · 지휘 패널 왼손 X(F7)" : ""));
         }
 
         /// <summary>첫 칸에 머티리얼을 넣고 나머지(선택 인자)는 null로 둔 인자 배열</summary>

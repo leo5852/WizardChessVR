@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
+using WizardChess.Audio;
 using WizardChess.Core;
 
 namespace WizardChess.Player
@@ -24,7 +25,7 @@ namespace WizardChess.Player
     /// 도착하면 블링크로 보드를 영역 안으로 다시 맞춘다(기획 #3).</para>
     /// <para>대국 중 스틱 이동·회전·텔레포트·중력·몸 충돌체는 모두 끈다(기획 #6·#10).</para>
     /// </remarks>
-    public class PlayerBoarding : MonoBehaviour, IMovePresenter
+    public class PlayerBoarding : MonoBehaviour, IMovePresenter, IGameStartGate
     {
         /// <summary>탑승할 기물을 고르는 이유</summary>
         public enum SelectReason { Initial, Lost }
@@ -125,6 +126,7 @@ namespace WizardChess.Player
             ResolveReferences();
             if (gameFlow == null) return;
             gameFlow.AddPresenter(this);
+            gameFlow.AddStartGate(this);
             gameFlow.OnGameStarted += HandleGameStarted;
             gameFlow.OnTurnStart += HandleTurnStart;
             gameFlow.OnMoveDecided += HandleMoveDecided;
@@ -134,6 +136,7 @@ namespace WizardChess.Player
         {
             if (gameFlow == null) return;
             gameFlow.RemovePresenter(this);
+            gameFlow.RemoveStartGate(this);
             gameFlow.OnGameStarted -= HandleGameStarted;
             gameFlow.OnTurnStart -= HandleTurnStart;
             gameFlow.OnMoveDecided -= HandleMoveDecided;
@@ -198,6 +201,7 @@ namespace WizardChess.Player
                 {
                     ShowHint("폰에는 탈 수 없습니다", 1f, HintStyle.Muted);
                     PlayerHaptics.Error();
+                    Sound.Play(SoundIds.Denied);
                 }
                 return false;
             }
@@ -257,6 +261,16 @@ namespace WizardChess.Player
             StartCoroutine(BeginGameRoutine());
         }
 
+        /// <summary>
+        /// 시작 대기 (IGameStartGate): 탑승할 기물을 고르고 올라탈 때까지 첫 턴을 미룬다 (기획 #4).
+        /// 백이면 탄 뒤에 내 턴이, 흑이면 탄 뒤에 "상대 차례"와 상대의 첫 수가 나온다.
+        /// </summary>
+        public IEnumerator BeforeFirstTurn()
+        {
+            yield return null;   // HandleGameStarted가 한 프레임 뒤에 고르기를 시작한다
+            while (isActiveAndEnabled && (!IsBoarded || IsTransitioning)) yield return null;
+        }
+
         IEnumerator BeginGameRoutine()
         {
             // BoardView가 같은 이벤트에서 기물을 다시 만들므로 한 프레임 기다린다
@@ -302,6 +316,7 @@ namespace WizardChess.Player
                     candidates.Add(new Vector2Int(x, y));
                 }
             if (candidates.Count == 0) return;   // 킹은 잡히지 않으므로 대국 중에는 일어나지 않는다
+            CloseCommandPanel();   // 탑승 기물을 고르는 동안은 지휘하지 않는다
 
             CurrentSelectReason = reason;
 
@@ -356,6 +371,8 @@ namespace WizardChess.Player
         IEnumerator BoardRoutine(int x, int y, bool keepTransitioningFlag)
         {
             IsTransitioning = true;
+            CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
+            Sound.Play(SoundIds.BlinkIn);   // FX-01-IN 어두워짐
             yield return fader.FadeOut(fadeOutTime);
 
             if (IsBoarded)
@@ -377,6 +394,7 @@ namespace WizardChess.Player
             RefreshBoardedMark();
 
             yield return new WaitForSeconds(darkHoldTime);
+            Sound.Play(SoundIds.BlinkOut);   // FX-01-OUT 밝아짐
             yield return fader.FadeIn(fadeInTime);
             if (!keepTransitioningFlag) IsTransitioning = false;
 
@@ -386,12 +404,34 @@ namespace WizardChess.Player
             if (gameFlow.IsPlayerTurn) CheckRefit();
         }
 
+        WizardChess.Command.CommandPanel commandPanel;
+
+        /// <summary>블링크·잃음 페이드가 시작될 때 지휘 패널을 닫는다 (기획 #3·#4·#5). 패널이 없는 씬이면 아무 일도 없다.</summary>
+        void CloseCommandPanel()
+        {
+            if (commandPanel == null) commandPanel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
+            if (commandPanel != null && commandPanel.IsOpen) commandPanel.Close();
+        }
+
+        /// <summary>지휘 패널이 열려 있는지 (= 지휘 모드). 열려 있으면 본인 이동의 바닥 표시와 A 확인을 멈춘다 (기획 #3·#6).</summary>
+        public bool IsCommandPanelOpen
+        {
+            get
+            {
+                if (commandPanel == null) commandPanel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
+                return commandPanel != null && commandPanel.IsOpen;
+            }
+        }
+
         IEnumerator Blink(Action whileDark)
         {
             IsTransitioning = true;
+            CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
+            Sound.Play(SoundIds.BlinkIn);   // FX-01-IN 어두워짐
             yield return fader.FadeOut(fadeOutTime);
             whileDark();
             yield return new WaitForSeconds(darkHoldTime);
+            Sound.Play(SoundIds.BlinkOut);   // FX-01-OUT 밝아짐
             yield return fader.FadeIn(fadeInTime);
             IsTransitioning = false;
             PlayerHaptics.Pulse(true, PlayerHaptics.Weak, 0.06f);
@@ -515,9 +555,11 @@ namespace WizardChess.Player
         IEnumerator LostRoutine(MoveInfo info)
         {
             PlayerHaptics.Both(PlayerHaptics.Strong, 0.25f);   // 짧고 묵직하게 (기획 #6)
+            if (Head != null) Sound.PlayAt(SoundIds.Shatter, Head.position);   // 기획 #9: 잃었을 때는 있는 소리만
             yield return new WaitForSeconds(0.35f);             // 공격자가 다가오는 모습 (AI 턴 연출 #8에서 다듬음)
 
             IsTransitioning = true;
+            CloseCommandPanel();   // 기획 #5: 어두워질 때 지휘 패널이 열려 있으면 닫힌다
             yield return fader.FadeOut(lostFadeTime);
             DestroyWeapon();
             hiddenPiece = null;   // 잡힌 기물은 BoardView가 지운다

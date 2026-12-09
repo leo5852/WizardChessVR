@@ -13,7 +13,8 @@ namespace WizardChess
     /// <remarks>
     /// <para>화면 쪽(3D 보드, 지휘 패널 등)은 Board를 직접 바꾸지 않는다.
     /// 이 클래스의 조회 API로 읽고, 이벤트를 구독하고, 수는 TrySubmitPlayerMove로 낸다.</para>
-    /// <para>한 판의 시작: StartNewGame(또는 Start Game On Play) → 한 프레임 뒤 OnGameStarted → 첫 OnTurnStart.</para>
+    /// <para>한 판의 시작: StartNewGame(또는 Start Game On Play) → 한 프레임 뒤 OnGameStarted
+    /// → 등록된 시작 대기(IGameStartGate, 예: 탑승할 기물 고르기)가 모두 끝나면 첫 OnTurnStart.</para>
     /// <para>한 수의 이벤트 순서: OnMoveDecided → OnCapture(캡처일 때만) → 연출 대기 → 보드 반영
     /// → OnPromotion(승진일 때만) → OnBoardChanged → OnGameOver 또는 다음 차례의 OnTurnStart.</para>
     /// <para>기권(Resign)은 진행 중인 AI·연출을 멈추고 바로 OnGameOver를 쏜다.</para>
@@ -58,6 +59,9 @@ namespace WizardChess
         // 수를 보드에 반영하기 전에 끝나기를 기다릴 연출 목록 (RunPresenters에서 실행)
         private readonly List<IMovePresenter> presenters = new List<IMovePresenter>();
 
+        // 첫 턴 전에 끝나기를 기다릴 일 목록 (BeginGame에서 실행)
+        private readonly List<IGameStartGate> startGates = new List<IGameStartGate>();
+
         // ───────────────────────── 이벤트 ─────────────────────────
 
         /// <summary>새 판이 시작됨(재대결·이어하기 포함). 보드가 통째로 바뀌었으니 화면은 처음부터 다시 그린다. 첫 OnTurnStart 직전에 발생.</summary>
@@ -92,6 +96,8 @@ namespace WizardChess
         public GameEndReason EndReason => endReason;
         /// <summary>현재 수 번호(백이 둘 때 늘어남, 1부터). 결과 화면의 "둔 수"에 쓴다.</summary>
         public int FullmoveNumber => board.FullmoveNumber;
+        /// <summary>판이 시작됐는지. startGameOnPlay를 끄면 StartNewGame 전까지 false.</summary>
+        public bool IsGameStarted => gameStarted;
         /// <summary>지금 플레이어가 수를 낼 수 있으면 true</summary>
         public bool IsPlayerTurn => gameStarted && !busy && !gameOver && board.SideToMove == playerColor;
 
@@ -203,8 +209,27 @@ namespace WizardChess
             yield return null;
             OnGameStarted?.Invoke();
             // 이어하기·개발용 FEN은 이미 끝난 배치일 수도 있다
-            if (!CheckGameOver()) BeginTurn();
+            if (CheckGameOver()) yield break;
+
+            // 첫 턴 전에 기다릴 일 (기획 #4: 탑승할 기물을 고르기 전에는 내 턴이 시작되지 않고,
+            // 흑이면 고른 뒤에 상대의 첫 수를 본다). 그동안 busy라 플레이어도 AI도 수를 두지 못한다.
+            foreach (IGameStartGate gate in startGates.ToArray())
+                if (gate != null) yield return StartCoroutine(gate.BeforeFirstTurn());
+
+            BeginTurn();
         }
+
+        /// <summary>
+        /// 첫 턴 전에 끝나기를 기다릴 일을 등록한다. 같은 것은 한 번만 들어간다.
+        /// </summary>
+        /// <remarks>보통 OnEnable에서 부른다.</remarks>
+        public void AddStartGate(IGameStartGate gate)
+        {
+            if (gate != null && !startGates.Contains(gate)) startGates.Add(gate);
+        }
+
+        /// <summary>등록한 시작 대기를 뺀다. 보통 OnDisable에서 부른다.</summary>
+        public void RemoveStartGate(IGameStartGate gate) => startGates.Remove(gate);
 
         // ───────────────────────── 연출 등록 ─────────────────────────
 

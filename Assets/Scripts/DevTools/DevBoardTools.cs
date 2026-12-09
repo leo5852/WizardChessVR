@@ -13,7 +13,7 @@ namespace WizardChess.DevTools
     /// </summary>
     /// <remarks>
     /// <para><b>할 수 있는 것</b>: 원하는 배치로 게임 시작, 실행 중에 판 통째로 바꾸기, AI 수를 직접 고르기,
-    /// F9 = 시작 배치로 리셋, F10 = AI 수동 모드 켜기/끄기.</para>
+    /// F11 = 시작 배치로 리셋, F10 = AI 수동 모드 켜기/끄기.</para>
     /// <para>판 교체는 GameFlow의 공식 함수 <see cref="GameFlow.StartNewGame"/>를 쓴다(3회 반복 기록, 종료 이유 등 GameFlow 상태가 함께 초기화됨).
     /// AI 수동 모드만 GameFlow의 ai 칸을 리플렉션으로 바꿔 끼운다. 개발 전용이라 릴리스 빌드에서는 꺼진다.</para>
     /// <para>GameFlow.Start보다 먼저 시작 배치로 StartNewGame을 불러야 해서 실행 순서를 앞당겨 두었다
@@ -26,7 +26,7 @@ namespace WizardChess.DevTools
         [SerializeField] string startFen = "";
         [Tooltip("켜면 AI 차례에 개발자 도구 창에서 AI의 수를 직접 고른다")]
         [SerializeField] bool manualAI;
-        [Tooltip("F9: 시작 배치로 리셋, F10: AI 수동 모드 켜기/끄기")]
+        [Tooltip("F11: 시작 배치로 리셋, F10: AI 수동 모드 켜기/끄기")]
         [SerializeField] bool hotkeys = true;
 
         [Header("연결 (비워두면 자동으로 찾음)")]
@@ -118,7 +118,7 @@ namespace WizardChess.DevTools
             var kb = Keyboard.current;
             if (kb == null) return;
 
-            if (kb.f9Key.wasPressedThisFrame)
+            if (kb.f11Key.wasPressedThisFrame)
                 ApplyFen(string.IsNullOrWhiteSpace(startFen) ? StandardFen : startFen);
             if (kb.f10Key.wasPressedThisFrame)
             {
