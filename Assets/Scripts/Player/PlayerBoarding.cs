@@ -604,6 +604,8 @@ namespace WizardChess.Player
             // 손(컨트롤러)의 자식: 무기는 버튼을 누르지 않아도 늘 손에 있다 (기획 #6)
             w.transform.SetParent(weaponHand, false);
             CurrentWeapon = w;
+            // 무기 룬도 기물과 같은 발광 색·번짐으로 (보드 밖이라 PieceGlow가 따로 챙기게 한다)
+            WizardChess.Environment.PieceGlow.Include(w.transform);
 
             if (CurrentWeaponInfo.BowTop != null && CurrentWeaponInfo.BowBottom != null)
             {

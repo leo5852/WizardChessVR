@@ -8,4 +8,7 @@ Engines/macOS/** filter=lfs diff=lfs merge=lfs -text
 Assets/Art/Pieces/**/*.fbx filter=lfs diff=lfs merge=lfs -text
 Assets/Art/Pieces/**/*.png filter=lfs diff=lfs merge=lfs -text
 Assets/Art/Pieces/*.png filter=lfs diff=lfs merge=lfs -text
+# 무기 3D 에셋 (Meshy 원본 fbx·텍스처·발광 맵)
+Assets/Art/Weapons/**/*.fbx filter=lfs diff=lfs merge=lfs -text
+Assets/Art/Weapons/**/*.png filter=lfs diff=lfs merge=lfs -text
 Assets/Art/Board/*.png filter=lfs diff=lfs merge=lfs -text

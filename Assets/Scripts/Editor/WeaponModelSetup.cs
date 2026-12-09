@@ -8,7 +8,7 @@ using WizardChess.Player;
 namespace WizardChess.EditorTools
 {
     /// <summary>
-    /// Assets/_Licensed/Weapons/(무기)_(색)/ 의 Meshy fbx·텍스처로 무기 프리팹을 만들고 Resources/WizardChess/WeaponLibrary에 연결한다.
+    /// Assets/Art/Weapons/(무기)_(색)/ 의 Meshy fbx·텍스처로 무기 프리팹을 만들고 Resources/WizardChess/WeaponLibrary에 연결한다.
     /// </summary>
     /// <remarks>
     /// <para>프리팹 규칙(WeaponFactory·PlayerBoarding이 기대하는 모양): 실제 크기(m), 손잡이가 원점, 날 끝이 +Z,
@@ -20,10 +20,16 @@ namespace WizardChess.EditorTools
     /// </remarks>
     public static class WeaponModelSetup
     {
-        const string Root = "Assets/_Licensed/Weapons/";
+        const string Root = "Assets/Art/Weapons/";
         const string LibraryPath = "Assets/Resources/" + WeaponLibrary.ResourcePath + ".asset";
         const int MaxTextureSize = 1024;
         const float Smoothness = 0.5f;
+        // 발광: 기물(PieceModelSetup)과 같은 색·방식. 실제 색·밝기·번짐은 씬의 PieceGlow가 덮어쓴다
+        static readonly Color WhiteGlow = new Color32(0xFF, 0xC8, 0x5A, 0xFF);   // 백: 금색
+        static readonly Color BlackGlow = new Color32(0x00, 0xFF, 0xFE, 0xFF);   // 흑: 시안
+        const float EmissionStrength = 1f;
+        const float BlackMaskGain = 2.2f;   // 흑 룬 가장자리의 흐린 픽셀까지 끝까지 밝게
+        const int EmissionWorkSize = 2048;  // 발광 맵을 만들 때 원본이 이보다 크면 줄여서 계산 (가져올 때 어차피 1024)
 
         /// <summary>
         /// 무기별 설정 (세운 모습 기준, 바닥 y=0).
@@ -51,7 +57,7 @@ namespace WizardChess.EditorTools
         {
             if (!AssetDatabase.IsValidFolder(Root.TrimEnd('/')))
             {
-                Debug.LogWarning("[무기 설정] " + Root + " 이 없습니다. 라이선스 서브모듈(Assets/_Licensed)을 받았는지 확인하세요");
+                Debug.LogWarning("[무기 설정] " + Root + " 이 없습니다. 무기 fbx·텍스처는 LFS라 git lfs pull로 받았는지 확인하세요");
                 return;
             }
 
@@ -253,6 +259,15 @@ namespace WizardChess.EditorTools
             else { mat.SetTexture("_BumpMap", null); mat.DisableKeyword("_NORMALMAP"); }
             mat.SetFloat("_Metallic", 0f);
             mat.SetFloat("_Smoothness", Smoothness);
+
+            // 룬·장식의 빛나는 부분만 진영 색으로 (기물과 같은 방식)
+            bool white = folder.EndsWith("_White");
+            string emissionPath = MakeEmissionMap(baseMap, white);
+            mat.SetTexture("_EmissionMap", AssetDatabase.LoadAssetAtPath<Texture2D>(emissionPath));
+            mat.SetColor("_EmissionColor", (white ? WhiteGlow : BlackGlow) * EmissionStrength);
+            mat.EnableKeyword("_EMISSION");
+            // URP는 GI 플래그에 Emissive가 없으면 _EMISSION을 끈다. 라이트맵은 굽지 않으므로 비용 없음
+            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;
             EditorUtility.SetDirty(mat);
 
             var holder = new GameObject("Model");
@@ -287,6 +302,107 @@ namespace WizardChess.EditorTools
                     minZ = Mathf.Min(minZ, p.z); maxZ = Mathf.Max(maxZ, p.z);
                 }
             return minX <= maxX ? new Vector3((minX + maxX) * 0.5f, y, (minZ + maxZ) * 0.5f) : new Vector3(0f, y, 0f);
+        }
+
+        /// <summary>
+        /// 발광 맵(흑백 마스크)을 *_emission.png로 만든다. 판정은 기물과 같다:
+        /// 백 = 주변보다 튀는 주황·노랑 룬 글자(WhiteGlyphMask) + 빛으로 그려진 노란 섬광, 흑 = 시안 룬 + 빛으로 그려진 시안·하얗게 탄 부분.
+        /// </summary>
+        static string MakeEmissionMap(string baseMapPath, bool white)
+        {
+            string outPath = baseMapPath.Replace("_texture.png", "_emission.png");
+            var src = new Texture2D(2, 2);
+            src.LoadImage(File.ReadAllBytes(baseMapPath));
+            int w = src.width, h = src.height;
+            Color32[] px = src.GetPixels32();
+            while (w > EmissionWorkSize) { px = Half(px, w, h); w /= 2; h /= 2; }
+            var mask = new float[px.Length];
+
+            // 주변 밝기 평균 (UV 바깥 검은 배경은 뺀다). 무기는 몸통 전체가 진영 색인 경우가 많아서
+            // "색이 맞다"만으로는 통째로 빛나므로, 주변보다 밝게 튀는 룬·섬광만 고른다
+            int n = px.Length;
+            var val = new float[n]; var lum = new float[n]; var valid = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                Color c = px[i];
+                Color.RGBToHSV(c, out _, out _, out val[i]);
+                lum[i] = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+                valid[i] = val[i] >= 0.05f ? 1f : 0f;
+            }
+            int rr = Mathf.Max(4, w * 12 / 512);
+            var cnt = PieceModelSetup.Integral(valid, w, h, null);
+            var sumV = PieceModelSetup.Integral(val, w, h, valid);
+            System.Func<int, int, float> standOut = (x, y) =>
+            {
+                int x0 = Mathf.Max(0, x - rr), x1 = Mathf.Min(w, x + rr + 1), y0 = Mathf.Max(0, y - rr), y1 = Mathf.Min(h, y + rr + 1);
+                double c = PieceModelSetup.BoxSum(cnt, w, x0, x1, y0, y1);
+                return c > 0 ? val[y * w + x] - (float)(PieceModelSetup.BoxSum(sumV, w, x0, x1, y0, y1) / c) : 0f;
+            };
+
+            if (white)
+            {
+                PieceModelSetup.WhiteGlyphMask(px, w, h, mask);
+                var painted = new float[n];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        if (valid[i] == 0f) continue;
+                        Color c = px[i];
+                        float glare = PieceModelSetup.Ramp(lum[i], 0.72f, 0.88f) * Mathf.Max(PieceModelSetup.Ramp(c.g - c.b, 0.25f, 0.40f), PieceModelSetup.Ramp(lum[i], 0.95f, 0.99f));
+                        painted[i] = glare * PieceModelSetup.Ramp(standOut(x, y), 0.08f, 0.18f);   // 넓은 금색 면은 빼고 튀는 섬광만
+                    }
+                int r = Mathf.Max(1, Mathf.RoundToInt(3f * w / 2048f));
+                painted = PieceModelSetup.MaxFilter(PieceModelSetup.MinFilter(painted, w, h, r), w, h, r);   // 점 같은 잡티 제거
+                for (int i = 0; i < n; i++) mask[i] = Mathf.Max(mask[i], painted[i]);
+                PieceModelSetup.Dilate(mask, w, h, 1);   // 가는 글자 획을 한 픽셀 두껍게
+            }
+            else
+            {
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int i = y * w + x;
+                        if (valid[i] == 0f) continue;
+                        Color c = px[i];
+                        Color.RGBToHSV(c, out float hue, out float s, out float v);
+                        float lift = PieceModelSetup.Ramp(standOut(x, y), 0.06f, 0.16f);
+                        float rune = PieceModelSetup.Band(hue, 0.42f, 0.62f, 0.04f) * Mathf.Clamp01((s - 0.35f) / 0.2f) * Mathf.Clamp01((v - 0.45f) / 0.25f) * lift;
+                        float painted = PieceModelSetup.Ramp(lum[i], 0.70f, 0.90f) * Mathf.Max(PieceModelSetup.Ramp(c.b - c.r, 0.25f, 0.40f), PieceModelSetup.Ramp(lum[i], 0.90f, 0.97f)) * lift;
+                        mask[i] = Mathf.Clamp01(Mathf.Max(rune * BlackMaskGain, painted));
+                    }
+                PieceModelSetup.Dilate(mask, w, h, 1);
+            }
+
+            var dst = new Color32[px.Length];
+            for (int i = 0; i < px.Length; i++)
+            {
+                byte g = (byte)(Mathf.Clamp01(mask[i]) * 255f);
+                dst[i] = new Color32(g, g, g, 255);
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.SetPixels32(dst);
+            tex.Apply();
+            File.WriteAllBytes(outPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(src);
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(outPath);
+            SetupTexture(outPath, false);
+            return outPath;
+        }
+
+        /// <summary>2×2 평균으로 절반 크기</summary>
+        static Color32[] Half(Color32[] px, int w, int h)
+        {
+            int hw = w / 2, hh = h / 2;
+            var o = new Color32[hw * hh];
+            for (int y = 0; y < hh; y++)
+                for (int x = 0; x < hw; x++)
+                {
+                    Color32 a = px[(2 * y) * w + 2 * x], b = px[(2 * y) * w + 2 * x + 1], c = px[(2 * y + 1) * w + 2 * x], d = px[(2 * y + 1) * w + 2 * x + 1];
+                    o[y * hw + x] = new Color32((byte)((a.r + b.r + c.r + d.r) / 4), (byte)((a.g + b.g + c.g + d.g) / 4), (byte)((a.b + b.b + c.b + d.b) / 4), 255);
+                }
+            return o;
         }
 
         static Transform Marker(GameObject root, string name, Vector3 local)
