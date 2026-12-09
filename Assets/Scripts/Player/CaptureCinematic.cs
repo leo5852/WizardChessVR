@@ -207,6 +207,12 @@ namespace WizardChess.Player
                     nextPull = Time.time + 0.1f;
                     PlayerHaptics.Pulse(false, Mathf.Lerp(PlayerHaptics.Weak, PlayerHaptics.Medium, gesture.DrawRatio), 0.06f);
                 }
+                // 비숍: 원을 그려 나가는 동안 오른손 진동, 다 그려 갈수록 세게
+                if (kind == CaptureGesture.Circle && gesture != null && gesture.CircleProgress > 0.25f && Time.time >= nextPull)
+                {
+                    nextPull = Time.time + 0.15f;
+                    PlayerHaptics.Pulse(true, Mathf.Lerp(PlayerHaptics.Weak, PlayerHaptics.Medium, gesture.CircleProgress), 0.04f);
+                }
 
                 GestureState state = gesture != null ? gesture.Evaluate(kind) : GestureState.None;
                 if (state == GestureState.Success) break;
@@ -224,12 +230,25 @@ namespace WizardChess.Player
             boarding.Pointer?.SetEnabled(true);
 
             Vector3 center = Center(victim);
+            Vector3 orbDirection = Vector3.zero;
             if (kind == CaptureGesture.BowDraw)
             {
+                // 걸려 있던 화살이 빛줄기를 끌며 날아간다
                 Transform tip = boarding.CurrentWeaponInfo.Tip;
-                BowString.FireBeam(tip != null ? tip.position : boarding.Head.position, center);
+                BowString bow = boarding.CurrentWeapon != null ? boarding.CurrentWeapon.GetComponent<BowString>() : null;
+                BowString.FireArrow(bow, tip != null ? tip.position : boarding.Head.position, center);
                 yield return new WaitForSeconds(0.2f);
                 PlayerHaptics.Both(PlayerHaptics.Strong, 0.2f);   // 룩은 양손
+            }
+            else if (kind == CaptureGesture.Circle)
+            {
+                // 비숍: 지팡이 끝에서 빛 구체가 나가 기물 주위를 돌다 내리꽂힌다
+                Transform tip = boarding.CurrentWeaponInfo.Tip;
+                PlayerHaptics.Pulse(true, PlayerHaptics.Medium, 0.1f);
+                MagicOrb orb = MagicOrb.Launch(tip != null ? tip.position : SwingPosition(), VictimBounds(victim), SideGlow(boarding.Flow != null ? boarding.Flow.PlayerColor : PieceColor.White), SquareSize / 1.0625f);
+                while (!orb.Done) yield return null;
+                orbDirection = orb.HitDirection;
+                PlayerHaptics.Pulse(true, PlayerHaptics.Strong, 0.2f);
             }
             else
             {
@@ -241,7 +260,7 @@ namespace WizardChess.Player
             Vector3 away = Flat(center - head.position);
             Vector3 right = Vector3.Cross(Vector3.up, away);
             Vector3 swing = kind == CaptureGesture.SlashLeft ? -right
-                          : kind == CaptureGesture.DiagonalDownLeft ? (-right + Vector3.down).normalized
+                          : kind == CaptureGesture.Circle && orbDirection != Vector3.zero ? orbDirection
                           : away;
             ShatterEffect.Spawn(victim, away, swing, StyleFor(kind));
 
@@ -313,6 +332,7 @@ namespace WizardChess.Player
                 yield return Slide(a, approach, MoveSeconds(info.Mover.Type, a.Start, approach, sq), null);
                 a.Face(Flat(head.position - a.Root.transform.position));
                 yield return Pose(a, a.Ready, readySeconds * 1.5f, null);   // 무기를 든다
+                if (a.Bow != null) yield return PullBow(a, 0.3f, 0.4f, null);   // 룩: 나를 겨누고 시위를 당긴다
                 yield return new WaitForSeconds(0.15f);
             }
             finally { LostAttackApproaching = false; }
@@ -334,6 +354,8 @@ namespace WizardChess.Player
             public WeaponInstance Weapon;
             public CaptureGesture Kind;
             public bool Pawn;
+            public BowString Bow;   // 룩: 시위와 화살 (상대 진영 화살)
+            public PieceColor Color;
             public Vector3 Start;
             public Quaternion Facing = Quaternion.identity;
             public Vector3 PivotLocalBase;
@@ -351,7 +373,7 @@ namespace WizardChess.Player
                 {
                     case CaptureGesture.Raise: return start ? new Vector3(60f, 0f, 0f) : new Vector3(-75f, 0f, 0f);
                     case CaptureGesture.SlashLeft: return start ? new Vector3(10f, 75f, 0f) : new Vector3(10f, -75f, 0f);
-                    case CaptureGesture.DiagonalDownLeft: return start ? new Vector3(-50f, 55f, 0f) : new Vector3(40f, -55f, 0f);
+                    case CaptureGesture.Circle: return start ? new Vector3(-40f, 0f, 0f) : new Vector3(-25f, 0f, 0f);   // 지팡이를 앞으로 치켜든다
                     case CaptureGesture.BowDraw: return Vector3.zero;
                     default: return new Vector3(8f, 0f, 0f);   // 찌르기: 자세는 그대로, 앞으로 내지른다
                 }
@@ -393,6 +415,7 @@ namespace WizardChess.Player
                 Root = standIn,
                 Kind = SwingGestureDetector.GestureFor(type),
                 Pawn = type == PieceType.Pawn,
+                Color = color,
                 Start = standIn.transform.position,
                 Square = geo.SquareSizeWorld,
             };
@@ -409,6 +432,15 @@ namespace WizardChess.Player
             a.Pivot = pivot;
             a.Weapon.Root.transform.SetParent(pivot, false);
             a.Weapon.Root.transform.localScale = Vector3.one * scale;
+            // 룩: 활에 시위와 화살을 단다 (모델 시위는 빼 두었으므로 BowString이 그린다)
+            if (a.Weapon.BowTop != null && a.Weapon.BowBottom != null)
+            {
+                a.Bow = a.Weapon.Root.AddComponent<BowString>();
+                a.Bow.top = a.Weapon.BowTop;
+                a.Bow.bottom = a.Weapon.BowBottom;
+                WeaponLibrary library = WeaponLibrary.Load();
+                a.Bow.arrowPrefab = library != null ? library.Arrow(color) : null;
+            }
             a.Face(Flat(target - a.Start));
             a.SetPose(a.Carry, 0f);
             return a;
@@ -444,17 +476,43 @@ namespace WizardChess.Player
             a.SetPose(euler, 0f);
         }
 
-        /// <summary>무기로 한 번 공격. 룩은 시위를 당겼다 놓아 빛줄기를 쏜다.</summary>
+        /// <summary>
+        /// 무기로 한 번 공격. 룩은 화살을 걸어 시위를 당겼다 놓고(화살이 빛줄기를 끌며 날아감),
+        /// 비숍은 지팡이로 원을 그려 빛 구체를 날린다(기물 주위를 돌다 내리꽂힘).
+        /// </summary>
         IEnumerator Strike(Attacker a, GameObject victim, System.Func<bool> skipNow)
         {
             Vector3 hitPoint = Center(victim);
             if (!a.Pawn && a.Kind == CaptureGesture.BowDraw)
             {
                 Sound.PlayAt(SoundIds.BowDraw, a.Pivot.position);
-                yield return Wait(0.45f, skipNow);
+                if (a.Bow != null) yield return PullBow(a, 0.35f, 0.45f, skipNow);
+                else yield return Wait(0.45f, skipNow);
+                if (!skipNow()) yield return Wait(0.1f, skipNow);
                 Transform tip = a.Weapon.Tip;
-                BowString.FireBeam(tip != null ? tip.position : a.Pivot.position, hitPoint);
+                BowString.FireArrow(a.Bow, tip != null ? tip.position : a.Pivot.position, hitPoint);
                 yield return Wait(0.2f, skipNow);
+                yield break;
+            }
+            if (!a.Pawn && a.Kind == CaptureGesture.Circle)
+            {
+                // 지팡이 끝으로 원을 한 바퀴 그린 뒤 구체를 날린다
+                const float circleSeconds = 0.6f;
+                for (float t = 0f; t < circleSeconds; t += Time.deltaTime)
+                {
+                    if (a.Pivot == null || skipNow()) break;
+                    float ang = t / circleSeconds * Mathf.PI * 2f;
+                    a.SetPose(a.Ready + new Vector3(Mathf.Sin(ang) * 22f, Mathf.Cos(ang) * 22f - 22f, 0f), 0f);
+                    yield return null;
+                }
+                a.SetPose(a.Ready, 0f);
+                Transform tip = a.Weapon.Tip;
+                MagicOrb orb = MagicOrb.Launch(tip != null ? tip.position : a.Pivot.position, VictimBounds(victim), SideGlow(a.Color), a.Square / 1.0625f);
+                while (!orb.Done)
+                {
+                    if (skipNow()) { orb.Finish(); break; }
+                    yield return null;
+                }
                 yield break;
             }
 
@@ -470,6 +528,23 @@ namespace WizardChess.Player
             }
             a.SetPose(a.Hit, 0f);
         }
+
+        /// <summary>상대 룩: 화살을 걸고 시위를 활 뒤쪽으로 pull(m)까지 당긴다</summary>
+        IEnumerator PullBow(Attacker a, float pull, float seconds, System.Func<bool> skipNow)
+        {
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (a.Bow == null || (skipNow != null && skipNow())) break;
+                a.Bow.scriptedPull = Mathf.Lerp(0.02f, pull, Mathf.SmoothStep(0f, 1f, t / seconds));
+                yield return null;
+            }
+            if (a.Bow != null) a.Bow.scriptedPull = pull;
+        }
+
+        /// <summary>진영 발광 색 (기물·무기 룬과 같은 계열): 백 금색, 흑 시안</summary>
+        static Color SideGlow(PieceColor color) => color == PieceColor.Black ? new Color(0.35f, 1f, 1f) : new Color(1f, 0.82f, 0.4f);
+
+        static Bounds VictimBounds(GameObject go) => RendererBounds(go);
 
         void ShatterNow(GameObject victim, Vector3 attackerPos, PieceType attackerType)
         {
@@ -582,7 +657,7 @@ namespace WizardChess.Player
                 case CaptureGesture.Raise: return ShatterStyle.LightFromAbove;
                 case CaptureGesture.SlashLeft: return ShatterStyle.SplitInTwo;
                 case CaptureGesture.BowDraw: return ShatterStyle.CollapseBack;
-                case CaptureGesture.DiagonalDownLeft: return ShatterStyle.SweptAway;
+                case CaptureGesture.Circle: return ShatterStyle.SweptAway;   // 구체가 내리꽂힌 방향으로 쓸려 흩어진다
                 default: return ShatterStyle.KnockedBack;
             }
         }

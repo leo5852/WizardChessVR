@@ -48,7 +48,7 @@ namespace WizardChess.EditorTools
             new Spec { name = "Bishop", type = PieceType.Bishop, length = 0.9f, grip = 0.42f, tipUp = true, roll = 90f },
             // 창 90cm, 원본은 창끝이 아래. 손 보호판 바로 뒤 손잡이(0.62~0.74)를 쥔다
             new Spec { name = "Knight", type = PieceType.Knight, length = 0.9f, grip = 0.68f, tipUp = false },
-            // 화살 40cm, 촉이 아래. 지금은 쓰지 않음(기획 #5: 화살 없이 빛줄기). 원점은 시위에 거는 끝
+            // 화살 40cm, 촉이 아래. 원점은 시위에 거는 끝(오늬). 룩 시위를 당길 때 걸리고 놓으면 날아간다
             new Spec { name = "Arrow", type = PieceType.None, length = 0.4f, grip = 0.4f, tipUp = false },
         };
 

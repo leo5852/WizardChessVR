@@ -613,6 +613,9 @@ namespace WizardChess.Player
                 bow.top = CurrentWeaponInfo.BowTop;
                 bow.bottom = CurrentWeaponInfo.BowBottom;
                 bow.detector = GetComponent<SwingGestureDetector>();
+                // 당기는 동안 시위에 걸 화살 (내 진영)
+                WeaponLibrary library = WeaponLibrary.Load();
+                bow.arrowPrefab = library != null ? library.Arrow(gameFlow != null ? gameFlow.PlayerColor : PieceColor.White) : null;
             }
 
             // 무기는 포인터를 겸한다: 빛줄기가 무기 끝에서 나간다 (기획 #5)

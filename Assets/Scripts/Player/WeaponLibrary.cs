@@ -18,10 +18,11 @@ namespace WizardChess.Player
 
         public PieceWeaponSet white = new PieceWeaponSet();
         public PieceWeaponSet black = new PieceWeaponSet();
-        [Tooltip("룩의 화살. 기획 #5는 화살 없이 빛줄기라 지금은 쓰지 않는다")]
+        [Tooltip("룩의 화살. 시위를 당기는 동안 걸려 보이고, 놓으면 빛줄기를 끌며 날아간다")]
         public GameObject whiteArrow, blackArrow;
 
         public GameObject Get(PieceType type, PieceColor color) => (color == PieceColor.Black ? black : white)?.Get(type);
+        public GameObject Arrow(PieceColor color) => color == PieceColor.Black ? blackArrow : whiteArrow;
 
         static WeaponLibrary cached;
         static bool loaded;
