@@ -115,14 +115,30 @@ namespace WizardChess.Player
                 // 승진은 폰만 하고 폰에는 탈 수 없으므로 실제로는 해당 없음
                 if (m.ToX != stand.Value.x || m.ToY != stand.Value.y) continue;
                 if (m.Promotion != PieceType.None && m.Promotion != PieceType.Queen) continue;
+                string confirmSound = ConfirmSound(flow, m);   // 보드가 바뀌기 전에 정한다
                 if (flow.TrySubmitPlayerMove(m))
                 {
                     HideAll();
                     PlayerHaptics.Pulse(true, PlayerHaptics.Medium, 0.08f);   // 수 확정: 오른손 중, 짧게
+                    if (confirmSound != null) Sound.PlayAt(confirmSound, boarding.Geometry.SquareTopWorld(m.ToX, m.ToY));
                 }
                 return;
             }
             Reject("갈 수 없는 칸");
+        }
+
+        /// <summary>
+        /// 걸어서 둔 수의 확정 소리 (기획 #3 "확정 소리", #9 CH-01 "내 수 확인"). 캐슬링이면 CH-04.
+        /// 잡는 수는 캡처 연출(휘두르기·깨짐)이, 체크가 되는 수는 하늘 음성의 체크 소리가 대신하므로 null.
+        /// </summary>
+        static string ConfirmSound(GameFlow flow, Move m)
+        {
+            Board before = flow.GetBoardSnapshot();
+            if (m.IsEnPassant || !before[m.ToX, m.ToY].IsEmpty) return null;
+            Board after = before.Clone();
+            after.MakeMove(m);
+            if (after.IsInCheck(after.SideToMove)) return null;
+            return m.IsCastle ? SoundIds.Castle : SoundIds.Move;
         }
 
         void Reject(string message)

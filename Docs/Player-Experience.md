@@ -81,7 +81,7 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | FX-04 시위 당기기, FX-05 쏘기 | `CaptureCinematic`, `BowString.FireBeam` |
 | FX-06 걷기 | `PlayerFootsteps` |
 | CH-10 불가 | `WalkMoveInput`, 폰 탑승 시도 |
-| CH-01 이동, CH-02 착지, CH-04 캐슬링, CH-05 프로모션, AI-01 생각 | `Audio/BoardSounds` (씬에 GameFlow가 있으면 자동 생성) |
+| CH-01 이동 / CH-04 캐슬링 (걸어서 둔 수 확정) | `WalkMoveInput` (잡는 수·체크가 되는 수는 제외) |
 
 ## 다른 팀원이 쓸 함수 (`PlayerBoarding`)
 
