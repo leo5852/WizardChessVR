@@ -60,6 +60,7 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | `ScreenFader` | 블링크용 화면 가림 |
 | `PlayerHaptics` | 진동 약·중·강 세 단계, `Error()` = 짧게 두 번 |
 | `CaptureCinematic` | 잡기 연출(`IMovePresenter`). 걸어서·지휘·자동 공격 세 갈래, 잡힐 기물 대역 세우기, 지휘 잡기 이중 블링크, 공격하는 기물 대역+무기(상대·폰 자동 공격, 내 탑승 기물 잃음) |
+| `CaptureTestBench` | 잡기 연출 테스트 씬(`Test_Capture`) 전용. 기물(1~6)·방식(7)을 고르면 그 장면만 배치해 재생, P = 연속 재생 |
 | `SwingGestureDetector` | 기물별 동작 판정(`GestureFor`, 매 프레임 `Evaluate` → None/Weak/Success). 손 속도는 XR Origin 기준 |
 | `CaptureGuide` | 궤적 화살표(룩은 과녁 고리), 깜빡임, 5초 뒤 강조 |
 | `ShatterEffect` | 돌 조각 부서짐(기물별 모양: 빛기둥·두 동강·뒤로 무너짐·쓸려감·날아감). 조각은 플레이어 쪽으로 날아오지 않음 |
