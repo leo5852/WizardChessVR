@@ -313,6 +313,17 @@
                 },
                 {
                     "name": "",
+                    "id": "5f0c2b7e-9d3a-4c1e-8b6a-2e7d4f1a9c30",
+                    "path": "<Mouse>/leftButton",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Trigger",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
                     "id": "c17eb846-7a66-4006-9d57-6b91831868d0",
                     "path": "<Keyboard>/1",
                     "interactions": "",
