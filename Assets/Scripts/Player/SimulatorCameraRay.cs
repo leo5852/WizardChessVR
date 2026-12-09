@@ -32,6 +32,7 @@ namespace WizardChess.Player
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Create()
         {
+            if (FindFirstObjectByType<SimulatorCameraRay>() != null) return;   // 이미 있으면 또 만들지 않는다
             var go = new GameObject(nameof(SimulatorCameraRay)) { hideFlags = HideFlags.HideInHierarchy };
             DontDestroyOnLoad(go);
             go.AddComponent<SimulatorCameraRay>();
