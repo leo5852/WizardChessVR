@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using Meta.WitAi.Configuration;
+using Meta.WitAi.Data;
+using Meta.WitAi.Lib;
 using Meta.Voice;
 using Meta.WitAi.Data.Configuration;
 using Meta.WitAi.Requests;
@@ -40,6 +42,9 @@ namespace WizardChess.Command
         [SerializeField] float speechLevel = 0.02f;
         [Tooltip("같은 문장에서 이만큼 연속 실패하면 영창 없이 진행한다")]
         [SerializeField] int autoProceedAfterFailures = 3;
+        [Tooltip("헤드셋이 켜져 있으면(Quest Link) 이 글자가 이름에 들어간 마이크를 먼저 쓴다.\n" +
+                 "Voice SDK는 Windows 기본 마이크가 아니라 장치 목록의 첫 번째를 쓰기 때문에, PC에 마이크가 여럿이면 Quest 마이크를 못 듣는 일이 생긴다")]
+        [SerializeField] string[] headsetMicKeywords = { "Oculus", "Quest" };
 
         /// <summary>인스펙터 칸이 비었을 때 읽는 Resources 경로 (git에 올리지 않는 폴더)</summary>
         public const string ConfigResourcePath = "Private/WitConfiguration";
@@ -281,8 +286,36 @@ namespace WizardChess.Command
             if (current != null) StopListening(current);
         }
 
+        /// <summary>
+        /// 쓸 마이크를 고른다. 헤드셋이 켜져 있으면 헤드셋 마이크(Quest Link: "Headset Microphone (Oculus Virtual Audio Device)").
+        /// 듣기 시작할 때마다 확인해서 Link를 나중에 연결해 장치 목록이 바뀌어도 따라간다. 고를 게 없으면 SDK 기본(목록 첫 번째)을 그대로 둔다.
+        /// </summary>
+        void SelectMic()
+        {
+            var mic = AudioBuffer.Instance != null ? AudioBuffer.Instance.MicInput as Mic : null;
+            if (mic == null || headsetMicKeywords == null || headsetMicKeywords.Length == 0) return;
+            if (!UnityEngine.XR.XRSettings.isDeviceActive) return;   // 에디터 시뮬레이터: PC 기본 순서 그대로
+
+            string[] devices = Microphone.devices;
+            string want = null;
+            foreach (string name in devices)
+            {
+                foreach (string key in headsetMicKeywords)
+                    if (!string.IsNullOrEmpty(key) && name.IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0) { want = name; break; }
+                if (want != null) break;
+            }
+            if (want == null || mic.CurrentDeviceName == want) return;
+
+            int index = mic.Devices.IndexOf(want);
+            if (index < 0) return;
+            string before = mic.CurrentDeviceName;
+            mic.ChangeMicDevice(index);
+            Debug.Log("[WizardChess] 음성: 마이크를 \"" + want + "\"로 바꿈 (전: \"" + before + "\", 목록: " + string.Join(" | ", devices) + ")");
+        }
+
         void Listen()
         {
+            SelectMic();
             var press = new Press { StateKey = command.StateKey, StartedAt = Time.realtimeSinceStartup };
             var events = new VoiceServiceRequestEvents();
             events.OnStartListening.AddListener(_ => OnMain(press, () =>
