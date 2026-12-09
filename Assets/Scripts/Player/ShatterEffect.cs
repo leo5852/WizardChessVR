@@ -68,6 +68,9 @@ namespace WizardChess.Player
                 var r = go.GetComponent<Renderer>();
                 if (mat != null) r.sharedMaterial = mat;
                 r.material.color = tint * Random.Range(0.8f, 1.05f);
+                // 기물 재질의 룬 발광 맵이 큐브 조각에 얼룩처럼 찍히지 않게 조각은 발광을 끈다 (돌 조각처럼)
+                r.material.DisableKeyword("_EMISSION");
+                if (r.material.HasProperty("_EmissionColor")) r.material.SetColor("_EmissionColor", Color.black);
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
                 var rb = go.AddComponent<Rigidbody>();

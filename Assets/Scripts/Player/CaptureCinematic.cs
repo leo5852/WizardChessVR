@@ -625,10 +625,29 @@ namespace WizardChess.Player
             foreach (var rb in standIn.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(rb);
             foreach (var col in standIn.GetComponentsInChildren<Collider>(true)) DestroyImmediate(col);
             BoardGeometry.SetVisible(standIn, true);
+            CopyPropertyBlocks(original, standIn);
 
             standIn.SetActive(true);
             // 원본은 꺼진 채로 두면 BoardView가 이동 애니메이션 뒤에 지운다
             return standIn;
+        }
+
+        /// <summary>
+        /// 렌더러별 MaterialPropertyBlock(기물 발광 색·번짐, PieceGlow)은 복제되지 않는다.
+        /// 그대로 두면 PieceGlow가 다시 찾을 때까지(최대 0.5초) 대역만 재질 기본 발광으로 보여 깜빡이므로 원본 값을 옮겨 준다.
+        /// </summary>
+        static void CopyPropertyBlocks(GameObject from, GameObject to)
+        {
+            var src = from.GetComponentsInChildren<Renderer>(true);
+            var dst = to.GetComponentsInChildren<Renderer>(true);
+            if (src.Length != dst.Length) return;
+            var block = new MaterialPropertyBlock();
+            for (int i = 0; i < src.Length; i++)
+            {
+                if (!src[i].HasPropertyBlock()) continue;
+                src[i].GetPropertyBlock(block);
+                dst[i].SetPropertyBlock(block);
+            }
         }
     }
 
