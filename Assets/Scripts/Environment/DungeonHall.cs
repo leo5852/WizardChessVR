@@ -126,10 +126,11 @@ namespace WizardChess.Environment
             float floorY;
             if (placer != null)
             {
-                // 블링크로 보드가 플레이 영역 밖으로 한 판 크기만큼 나갈 수 있다
+                // 블링크로 보드가 플레이 영역 밖으로 한 판 크기만큼 나갈 수 있다.
+                // 대국 시작 때는 내 진영 첫 줄 뒤에 서므로 판이 그만큼(StartBehindDistance) 더 멀리 뻗는다
                 center = placer.Area.Center;
                 floorY = placer.Area.Center.y;
-                ClearHalfSize = Mathf.Max(placer.Area.Width, placer.Area.Depth) * 0.5f + boardSize + clearMargin;
+                ClearHalfSize = Mathf.Max(placer.Area.Width, placer.Area.Depth) * 0.5f + boardSize + placer.StartBehindDistance + clearMargin;
             }
             else
             {
@@ -156,6 +157,7 @@ namespace WizardChess.Environment
             Vector3 forward = Vector3.ProjectOnPlane(geometry.Forward, Vector3.up);
             if (forward.sqrMagnitude < 1e-4f) forward = Vector3.forward;
             transform.SetPositionAndRotation(new Vector3(center.x, floorY - 0.01f, center.z), Quaternion.LookRotation(forward.normalized, Vector3.up));
+            ContainBoard(geometry);   // 플레이 영역 밖에서 시작했으면 판이 벽에 걸리지 않게 홀을 민다
 
             if (rotateSkyToDoor) RotateSkyToDoor();
 
@@ -165,6 +167,49 @@ namespace WizardChess.Environment
             IsBuilt = true;
             Debug.Log("[WizardChess 배경] 홀 완성: 반폭 " + h.ToString("0") + "m, 비운 영역 반폭 " + ClearHalfSize.ToString("0.0") + "m");
             return true;
+        }
+
+        /// <summary>
+        /// 판(과 둘레 clearMargin)이 비워 둔 영역 안에 들도록 홀을 수평으로 민다. 대국을 시작해 판을 다시 깔 때 부른다.
+        /// </summary>
+        /// <remarks>
+        /// <para>홀은 대기 공간에서 플레이 영역 가운데를 기준으로 지어지는데, 판은 시작할 때 플레이어가 선 자리(내 진영 뒤)에 깔린다.
+        /// 영역 가장자리나 영역 밖(경계를 못 읽는 Quest Link 등)에서 시작하면 판이 벽·기둥과 겹칠 수 있어서, 그때만 민다.</para>
+        /// <para>바닥 무늬가 같게 모듈 격자(grid) 단위로만 민다. 시작 때 홀이 솟는 연출 직전이라 밀려도 눈에 띄지 않는다.</para>
+        /// </remarks>
+        /// <returns>밀었으면 true</returns>
+        public bool ContainBoard(BoardGeometry geometry)
+        {
+            if (!geometry.IsValid) return false;
+            float sq = geometry.SquareSizeWorld;
+            Vector3 boardCenter = (geometry.SquareTopWorld(0, 0) + geometry.SquareTopWorld(7, 7)) * 0.5f;
+            Transform board = geometry.Board;
+            float half = 4f * sq + clearMargin;
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector3 corner = boardCenter + board.right * ((i & 1) == 0 ? -half : half) + board.forward * ((i & 2) == 0 ? -half : half);
+                Vector3 local = transform.InverseTransformPoint(corner);
+                minX = Mathf.Min(minX, local.x); maxX = Mathf.Max(maxX, local.x);
+                minZ = Mathf.Min(minZ, local.z); maxZ = Mathf.Max(maxZ, local.z);
+            }
+            float dx = ShiftToContain(minX, maxX), dz = ShiftToContain(minZ, maxZ);
+            if (dx == 0f && dz == 0f) return false;
+            transform.position += transform.right * dx + transform.forward * dz;
+            Debug.Log("[WizardChess 배경] 판이 비운 영역 밖이라 홀을 옮김: 옆 " + dx.ToString("0") + "m, 앞 " + dz.ToString("0") + "m");
+            return true;
+        }
+
+        /// <summary>[min, max]가 [-ClearHalfSize, ClearHalfSize] 안에 들도록 홀이 움직일 거리 (격자 단위로 올림)</summary>
+        float ShiftToContain(float min, float max)
+        {
+            float c = ClearHalfSize;
+            float need = 0f;
+            if (max - min > 2f * c) need = (min + max) * 0.5f;   // 너무 크면 가운데만 맞춘다
+            else if (max > c) need = max - c;
+            else if (min < -c) need = min + c;
+            if (Mathf.Abs(need) < 0.01f) return 0f;
+            return Mathf.Sign(need) * Mathf.Ceil(Mathf.Abs(need) / grid) * grid;
         }
 
         // ───────────────────────── 부분별 ─────────────────────────

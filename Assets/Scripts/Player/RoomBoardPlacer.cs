@@ -57,6 +57,11 @@ namespace WizardChess.Player
         public PlayArea Area { get; private set; }
         /// <summary>지금 칸 크기 (m)</summary>
         public float SquareSize => Geometry.IsValid ? Geometry.SquareSizeWorld : 0f;
+        /// <summary>
+        /// 대국을 시작할 때 머리가 판 가장자리(내 진영 첫 줄 뒤)에서 떨어져 서는 거리 (m). 홀이 이만큼 더 비워 둔다.
+        /// 예전 방식(fitToRoom, 판을 영역 가운데에)이면 0.
+        /// </summary>
+        public float StartBehindDistance => fitToRoom ? 0f : startBehindRanks * SquareSize;
         /// <summary>보드를 한 번이라도 깔았는지</summary>
         public bool IsPlaced { get; private set; }
         /// <summary>PlaceInRoom을 부른 횟수. 배너처럼 판 방향을 따라야 하는 것이 "다시 깔렸는지" 알아챌 때 쓴다</summary>

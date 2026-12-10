@@ -289,6 +289,9 @@ namespace WizardChess.Player
             // BoardView가 같은 이벤트에서 기물을 다시 만들므로 한 프레임 기다린다
             yield return null;
             if (placer != null) placer.PlaceInRoom(gameFlow.PlayerColor, Head);
+            // 벽 가까이(플레이 영역 가장자리·밖)에서 시작해 판이 홀 벽에 걸리면 홀을 민다 (홀이 솟는 연출 직전이라 티 나지 않는다)
+            var hall = FindAnyObjectByType<WizardChess.Environment.DungeonHall>();
+            if (hall != null && hall.IsBuilt) hall.ContainBoard(Geometry);
             // 대기 공간에서 시작했으면 떠다니던 기물이 다 내려앉은 뒤에 고른다 (기획 #4 "기물이 다 놓이면 탑승 기물 선택")
             while (WizardChess.Lobby.LobbyPieces.IsArriving || WizardChess.Lobby.LobbyEnvironment.IsTransitioning) yield return null;
             BeginSelection(SelectReason.Initial, null);
