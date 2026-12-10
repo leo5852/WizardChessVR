@@ -316,7 +316,10 @@ namespace WizardChess.Lobby
             resultTitle.text = title;
             resultDetail.text = detail;
             resultUnlock.text = unlock ?? "";
-            IsShowing = true;   // 지휘 패널 입력을 막는다
+            IsShowing = true;   // 지휘 패널 입력을 막는다 (다시 열리지 않는다)
+            // 열려 있던 지휘 패널은 결과 화면과 겹치므로 닫는다
+            var panel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
+            if (panel != null && panel.IsOpen) panel.Close();
             PlaceInFront(Camera.main != null ? Camera.main.transform : null, resultDistance);
             DrawOnTop(resultGroup.transform);
             StopPieceRays();
