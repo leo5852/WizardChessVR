@@ -668,7 +668,9 @@ MonoBehaviour:
   boardView: {fileID: 1664131318}
   floatScale: 0.45
   radiusRange: {x: 3.5, y: 8}
-  heightRange: {x: 3.2, y: 7.5}
+  minHeight: 1.2
+  maxHeight: 4
+  headClearance: 1.4
   speedRange: {x: 0.5, y: 1.1}
   flutterDegrees: 7
   bankDegrees: 14
