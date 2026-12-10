@@ -50,6 +50,9 @@ namespace WizardChess.Environment
         // 보드 밖에 있지만 같은 발광을 받을 것 (손에 든 무기 등). 지워지면 저절로 빠진다
         static readonly List<Transform> extraRoots = new List<Transform>();
 
+        /// <summary>진영의 룬 발광 색 (밝기 포함). 백은 금빛, 흑은 시안. 다른 연출(AI 생각 중 마법진 등)도 같은 색을 쓰게 한다</summary>
+        public Color GlowColor(bool white) => white ? whiteColor * whiteIntensity : blackColor * blackIntensity;
+
         /// <summary>보드 밖 오브젝트(손에 든 무기 등)도 기물과 같은 발광 색·밝기·번짐을 받게 한다. 재질 이름이 _White/_Black으로 끝나야 한다</summary>
         public static void Include(Transform root)
         {
