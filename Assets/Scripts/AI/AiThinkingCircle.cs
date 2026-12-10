@@ -13,17 +13,20 @@ namespace WizardChess.AI
     /// <remarks>
     /// <para>마법진 면은 킹 바닥과 평행하게(수평으로) 눕힌다. 색은 상대 진영의 룬 발광 색(PieceGlow)을 따른다:
     /// 상대가 흑이면 시안, 백이면 금빛.</para>
-    /// <para>씬에 따로 놓지 않아도 GameFlow가 있는 씬이 열리면 스스로 생긴다. 그림은 Resources/WizardChess/ThinkingCircle.png,
+    /// <para>ChessScene의 AiThinkingCircle 오브젝트에 붙어 있어 인스펙터에서 높이·크기 등을 조절한다.
+    /// 씬에 없으면(다른 테스트 씬 등) GameFlow가 있는 씬이 열릴 때 기본값으로 스스로 생긴다. 그림은 Resources/WizardChess/ThinkingCircle.png,
     /// 재질은 PlayerFade(URP Unlit 반투명)를 복제해 더하기 합성으로 바꿔 쓴다. 판 하나에 사각형 하나라 성능 부담은 거의 없다.
     /// 선 둘레의 번지는 빛은 그림에 미리 구워 두었다 (실행 중 블러 계산 없음).</para>
     /// </remarks>
     public class AiThinkingCircle : MonoBehaviour
     {
-        [Tooltip("킹 꼭대기에서 마법진까지 높이 (킹 높이 대비 비율).\n" +
-                 "마법진이 수평이라 눈높이와 비슷하면 옆에서 본 얇은 선이 된다. 보드 위에 선 플레이어가 올려다볼 수 있게 충분히 띄운다")]
-        [SerializeField] float heightAboveKing = 0.8f;
+        [Header("자리·크기 (Play 중에 바꾸면 바로 보인다)")]
+        [Tooltip("킹 꼭대기에서 마법진까지 높이 (킹 높이 대비 비율. 0이면 킹 머리에 닿고 1이면 킹 키만큼 위).\n" +
+                 "마법진이 수평이라 눈높이와 비슷하면 옆에서 본 얇은 선이 된다. 탑승 중에 잘 안 보이면 올린다")]
+        [Range(0f, 1.5f)] [SerializeField] float heightAboveKing = 0.3f;
         [Tooltip("마법진 지름 (칸 한 변 대비 배율). 그림 둘레에 번짐용 여백이 있어 선의 지름은 이 값의 약 86%")]
-        [SerializeField] float diameterInSquares = 2.3f;
+        [Range(0.5f, 4f)] [SerializeField] float diameterInSquares = 2.3f;
+        [Header("움직임·빛")]
         [Tooltip("한 바퀴 도는 데 걸리는 시간 (초)")]
         [SerializeField] float secondsPerTurn = 8f;
         [Tooltip("나타나고 사라지는 시간 (초)")]
