@@ -11,7 +11,8 @@ namespace WizardChess.Player
     /// </summary>
     /// <remarks>
     /// <para>걸어간 경로는 상관없고, A를 누른 순간 머리 바로 아래 칸만 수로 본다. 걷기를 대신하는 입력은 없다.</para>
-    /// <para>바닥 표시: 갈 수 있는 빈 칸 = 회색 점, 잡을 수 있는 칸 = 회색 링, 지금 서 있는 칸 = 검은 테두리,
+    /// <para>바닥 표시: 갈 수 있는 칸 = 초록 칸(지휘로 다른 기물을 골랐을 때와 같은 색, 12-11 회색 점이 잘 안 보여 바꿈),
+    /// 잡을 수 있는 칸 = 초록 칸 위에 회색 링, 지금 서 있는 칸 = 검은 테두리,
     /// 탑승 기물 칸 = 파란 칸(걸어가 있으면 "내 자리").</para>
     /// <para>피드백: 갈 수 있는 칸 → 수 확정(오른손 중 진동). 갈 수 없는 칸 → "갈 수 없는 칸" + 짧게 두 번 진동.
     /// 보드 밖 → "보드 밖으로 나왔습니다.\n기권하시겠습니까?" 확인 창(기획 #1·#4). 아니오면 돌아오라는 안내만 남는다.
@@ -168,15 +169,17 @@ namespace WizardChess.Player
             legal.Clear();
             legal.AddRange(flow.GetLegalMovesFrom(boarding.BoardedX, boarding.BoardedY));
 
-            var dots = new List<Vector2Int>();
+            var targets = new List<Vector2Int>();
             var rings = new List<Vector2Int>();
             foreach (Move m in legal)
             {
                 var sq = new Vector2Int(m.ToX, m.ToY);
+                if (!targets.Contains(sq)) targets.Add(sq);
                 bool capture = m.IsEnPassant || !flow.GetPiece(m.ToX, m.ToY).IsEmpty;
-                (capture ? rings : dots).Add(sq);
+                if (capture) rings.Add(sq);
             }
-            boarding.Markers.Set(LegalDots, dots, MarkKind.Dot);
+            // 갈 수 있는 칸은 모두 초록 칸, 잡을 수 있는 칸은 그 위에 링을 더해 구분한다
+            boarding.Markers.Set(LegalDots, targets, MarkKind.Move);
             boarding.Markers.Set(LegalRings, rings, MarkKind.Ring);
         }
 

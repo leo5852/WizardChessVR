@@ -23,6 +23,8 @@ namespace WizardChess.Player
         Border,
         /// <summary>빨간 칸: 체크된 킹</summary>
         Check,
+        /// <summary>초록 칸: 내 탑승 기물이 갈 수 있는 칸 (지휘로 다른 기물을 골랐을 때의 초록 칸과 같은 색)</summary>
+        Move,
     }
 
     /// <summary>
@@ -47,6 +49,8 @@ namespace WizardChess.Player
         [SerializeField] Color gray = new Color(0f, 0f, 0f, 0.3f);
         [SerializeField] Color border = new Color(0f, 0f, 0f, 0.85f);
         [SerializeField] Color check = new Color(0.95f, 0.15f, 0.12f, 0.55f);
+        [Tooltip("갈 수 있는 칸 (BoardView의 moveTargetColor와 같은 초록, 반투명)")]
+        [SerializeField] Color move = new Color(0.45f, 0.85f, 0.45f, 0.55f);
 
         class Layer
         {
@@ -231,11 +235,12 @@ namespace WizardChess.Player
             go.SetActive(true);
         }
 
-        // 겹칠 때 위아래 순서: 칸 채우기 < 점·링 < 테두리
+        // 겹칠 때 위아래 순서: 초록 칸(갈 수 있는 칸) < 다른 칸 채우기(노란·빨간 등) < 점·링 < 테두리
         static float Lift(MarkKind kind)
         {
             switch (kind)
             {
+                case MarkKind.Move: return 0.012f;
                 case MarkKind.Dot:
                 case MarkKind.Ring: return 0.03f;
                 case MarkKind.Border: return 0.04f;
@@ -267,6 +272,7 @@ namespace WizardChess.Player
                 case MarkKind.Dot:
                 case MarkKind.Ring: c = gray; break;
                 case MarkKind.Border: c = border; break;
+                case MarkKind.Move: c = move; break;
                 default: c = check; break;
             }
             m = MarkerMeshes.CreateMaterial(c, 3000 + (int)(Lift(kind) * 100f));

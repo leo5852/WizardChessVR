@@ -220,7 +220,7 @@ namespace WizardChess.Lobby
                     ShowNextButton();
                     break;
                 case Step.Walk:
-                    message = "한 칸 앞, 회색 점이 찍힌 d5까지 걸어간 뒤 A로 확인하세요.\n(칸을 트리거로 눌러 순간이동해도 됩니다)";
+                    message = "한 칸 앞, 노랗게 빛나는 d5까지 걸어간 뒤 A로 확인하세요.\n(칸을 트리거로 눌러 순간이동해도 됩니다)";
                     Mark(D5);
                     break;
                 case Step.Capture:
