@@ -11,7 +11,7 @@ namespace WizardChess.UI
     /// <remarks>
     /// <para>판이 깔릴 때마다(RoomBoardPlacer.PlaceInRoom) 배너를 판 가운데에서 상대 진영 쪽 끝 위로 옮겨 플레이어를 보게 한다.
     /// 판은 시작할 때 바라보던 방향으로 깔리므로, 뒤를 보고 시작해도(타이틀로 돌아가 다시 시작 등) 배너가 등 뒤에 남지 않는다.
-    /// 판이 그대로인 동안(블링크·순간이동으로 판이 미끄러질 때 포함)은 배너도 그대로 둔다.</para>
+    /// 블링크·순간이동으로 판이 미끄러지면 배너도 판과 함께 움직여, 늘 상대 진영 가운데 위(판 중심선)에 있다.</para>
     /// <para>홀은 플레이 영역 + 보드 크기에 맞춰 지어져서 방마다 크기가 다르다(DungeonHall.ClearHalfSize = 기둥·벽이 없는 영역의 반폭).
     /// 배너가 그 영역 바깥(기둥 줄 너머)에 있으면 플레이어 눈에서 배너로 가는 선을 따라 영역 안쪽으로 당기고, 당긴 비율만큼 작게 한다.
     /// 그래서 플레이어에게는 같은 자리·같은 크기로 보이면서 기둥보다 앞에 온다. 위끝이 천장에 닿으면 내린다. 이미 안쪽이면 그대로 둔다.
@@ -29,7 +29,7 @@ namespace WizardChess.UI
         public float waitSeconds = 10f;
 
         [Header("판 따라가기")]
-        [Tooltip("판이 깔릴 때마다 배너를 상대 진영 쪽 끝 위로 옮긴다. 끄면 씬에 놓인 자리에 고정")]
+        [Tooltip("배너를 판에 붙여 늘 상대 진영 가운데 위에 둔다 (판이 깔리거나 순간이동으로 미끄러져도). 끄면 씬에 놓인 자리에 고정")]
         public bool followBoard = true;
         [Tooltip("판 가운데에서 상대 쪽으로 배너까지 거리 (칸 수). 기둥에 걸리면 자리 맞추기가 플레이어 쪽으로 당긴다")]
         public float distanceInSquares = 7.35f;
@@ -41,6 +41,9 @@ namespace WizardChess.UI
         RoomBoardPlacer placer;
         int anchoredPlaceCount = -1;
         Vector3 baseScale;
+        // 자리 맞추기를 마친 배너의 판 기준 자리: 판 가운데에서 상대 쪽으로 along(m), 위로 height(m). 좌우는 늘 판 가운데
+        bool hasBoardOffset;
+        float along, height;
 
         void Awake()
         {
@@ -53,12 +56,38 @@ namespace WizardChess.UI
             if (!fitted) StartCoroutine(FitWhenReady());
         }
 
-        // 판이 다시 깔렸으면(새 대국·타이틀에서 다시 시작) 배너도 그 방향으로 옮긴다. 정수 비교뿐이라 매 프레임 봐도 싸다
+        // 판이 다시 깔렸으면(새 대국·타이틀에서 다시 시작) 배너도 그 방향으로 다시 놓는다.
+        // 그 밖에는 블링크·순간이동으로 판이 미끄러져도 판 기준 같은 자리(상대 진영 가운데 위)를 지킨다
         void LateUpdate()
         {
             if (!fitted || !followBoard) return;
             if (placer == null) placer = FindAnyObjectByType<RoomBoardPlacer>();
-            if (placer != null && placer.IsPlaced && placer.PlaceCount != anchoredPlaceCount) Place();
+            if (placer == null || !placer.IsPlaced) return;
+            if (placer.PlaceCount != anchoredPlaceCount) Place();
+            else FollowBoard();
+        }
+
+        // 판 가운데·상대 쪽 방향 (월드). 판이 아직 없으면 false
+        bool BoardFrame(out Vector3 center, out Vector3 toward, out float square)
+        {
+            center = toward = Vector3.zero;
+            square = 0f;
+            if (placer == null || !placer.IsPlaced) return false;
+            BoardGeometry g = placer.Geometry;
+            if (!g.IsValid) return false;
+            center = g.Board.TransformPoint(new Vector3(0f, g.SquareTopLocal(0, 0).y, 0f));
+            toward = Vector3.ProjectOnPlane(placer.TowardOpponent, Vector3.up);
+            if (toward.sqrMagnitude < 1e-4f) return false;
+            toward.Normalize();
+            square = g.SquareSizeWorld;
+            return true;
+        }
+
+        void FollowBoard()
+        {
+            if (!hasBoardOffset || !BoardFrame(out Vector3 center, out Vector3 toward, out _)) return;
+            Vector3 pos = center + toward * along + Vector3.up * height;
+            if ((pos - transform.position).sqrMagnitude > 1e-6f) transform.position = pos;
         }
 
         IEnumerator FitWhenReady()
@@ -81,6 +110,15 @@ namespace WizardChess.UI
             transform.localScale = baseScale;   // 전에 자리 맞추기가 줄인 크기를 되돌리고 다시 맞춘다
             if (followBoard) AnchorToBoard();
             if (hall != null && hall.IsBuilt) Fit(hall);
+            // 맞춘 자리를 판 기준으로 기억한다. 좌우는 버려서 늘 판(상대 진영) 가운데에 오게 한다
+            if (followBoard && BoardFrame(out Vector3 center, out Vector3 toward, out _))
+            {
+                Vector3 d = transform.position - center;
+                along = Vector3.Dot(d, toward);
+                height = d.y;
+                hasBoardOffset = true;
+                FollowBoard();
+            }
         }
 
         // 판 가운데 → 상대 진영 쪽으로 distanceInSquares칸, 판 위로 heightInSquares칸. 글자가 플레이어 쪽을 보게 돌린다
@@ -89,13 +127,7 @@ namespace WizardChess.UI
             if (placer == null) placer = FindAnyObjectByType<RoomBoardPlacer>();
             if (placer == null || !placer.IsPlaced) return;
             anchoredPlaceCount = placer.PlaceCount;
-            BoardGeometry g = placer.Geometry;
-            if (!g.IsValid) return;
-            Vector3 center = g.Board.TransformPoint(new Vector3(0f, g.SquareTopLocal(0, 0).y, 0f));
-            Vector3 toward = Vector3.ProjectOnPlane(placer.TowardOpponent, Vector3.up);
-            if (toward.sqrMagnitude < 1e-4f) return;
-            toward.Normalize();
-            float square = g.SquareSizeWorld;
+            if (!BoardFrame(out Vector3 center, out Vector3 toward, out float square)) return;
             transform.SetPositionAndRotation(center + toward * (distanceInSquares * square) + Vector3.up * (heightInSquares * square),
                                              Quaternion.LookRotation(toward, Vector3.up));
         }
