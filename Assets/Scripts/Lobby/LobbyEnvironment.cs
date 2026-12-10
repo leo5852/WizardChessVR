@@ -15,7 +15,7 @@ namespace WizardChess.Lobby
     /// <para>가짜 판은 메인 판 모델(BoardView가 만든 BoardModel)을 둘레에 겹겹이 복제한 것이다. 검은 안개로 멀어질수록 어둠에 묻혀 끝이 보이지 않는다.</para>
     /// <para>던전 홀(DungeonHall)은 대기 공간에서도 평소처럼 지어지지만, 다 지어지면 바닥만 남기고 바로 숨겨 둔다. 시작할 때 모듈마다 제자리에서 떨어진 곳(바닥은 아래, 천장은 위)에서
     /// 가운데부터 바깥 순서로 솟아 제자리에 맞춰진다. 횃불 빛은 0에서 원래 밝기로 올라간다.</para>
-    /// <para>안개는 빌드에서 셰이더 변형이 빠지지 않아야 보인다. 메뉴 "WizardChess/타이틀: 대기 공간 연결"이 Graphics 설정의 Linear 안개를 남겨 둔다.</para>
+    /// <para>안개는 빌드에서 셰이더 변형이 빠지지 않아야 보인다. 메뉴 "WizardChess/타이틀: 대기 공간 연결"이 Graphics 설정의 Linear 안개만 남겨 둔다 (Exp·Exp2는 빼서 셰이더 변형을 줄인다).</para>
     /// </remarks>
     public class LobbyEnvironment : MonoBehaviour
     {

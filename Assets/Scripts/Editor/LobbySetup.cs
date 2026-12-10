@@ -56,7 +56,8 @@ namespace WizardChess.EditorTools
             e.FindProperty("hall").objectReferenceValue = Object.FindAnyObjectByType<WizardChess.Environment.DungeonHall>();
             e.ApplyModifiedPropertiesWithoutUndo();
 
-            // 대기 공간의 검은 안개(Linear)가 빌드에서 셰이더 변형째 빠지지 않게 남긴다
+            // 대기 공간의 검은 안개(Linear)가 빌드에서 셰이더 변형째 빠지지 않게 남긴다.
+            // Exp·Exp2는 쓰지 않으니 뺀다 (셋 다 남기면 안개 쓰는 셰이더 변형이 4배, Linear만이면 2배)
             var gfx = new SerializedObject(UnityEngine.Rendering.GraphicsSettings.GetGraphicsSettings());
             var strip = gfx.FindProperty("m_FogStripping");
             var keepLinear = gfx.FindProperty("m_FogKeepLinear");
@@ -66,8 +67,8 @@ namespace WizardChess.EditorTools
                 keepLinear.boolValue = true;
                 var keepExp = gfx.FindProperty("m_FogKeepExp");
                 var keepExp2 = gfx.FindProperty("m_FogKeepExp2");
-                if (keepExp != null) keepExp.boolValue = true;
-                if (keepExp2 != null) keepExp2.boolValue = true;
+                if (keepExp != null) keepExp.boolValue = false;
+                if (keepExp2 != null) keepExp2.boolValue = false;
                 gfx.ApplyModifiedPropertiesWithoutUndo();
                 AssetDatabase.SaveAssets();
             }
