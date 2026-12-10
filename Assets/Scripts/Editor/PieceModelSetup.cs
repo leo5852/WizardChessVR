@@ -383,10 +383,10 @@ namespace WizardChess.EditorTools
             return g;
         }
 
-        static float Ramp(float x, float lo, float hi) => Mathf.Clamp01((x - lo) / (hi - lo));
+        internal static float Ramp(float x, float lo, float hi) => Mathf.Clamp01((x - lo) / (hi - lo));
 
-        static float[] MinFilter(float[] a, int w, int h, int r) => BoxFilter(a, w, h, r, true);
-        static float[] MaxFilter(float[] a, int w, int h, int r) => BoxFilter(a, w, h, r, false);
+        internal static float[] MinFilter(float[] a, int w, int h, int r) => BoxFilter(a, w, h, r, true);
+        internal static float[] MaxFilter(float[] a, int w, int h, int r) => BoxFilter(a, w, h, r, false);
 
         /// <summary>정사각 최소/최대 필터 (가로·세로 두 번)</summary>
         static float[] BoxFilter(float[] a, int w, int h, int r, bool min)
@@ -412,7 +412,7 @@ namespace WizardChess.EditorTools
             return outp;
         }
 
-        static void Dilate(float[] m, int w, int h, int r)
+        internal static void Dilate(float[] m, int w, int h, int r)
         {
             for (int pass = 0; pass < r; pass++)
             {
@@ -433,7 +433,7 @@ namespace WizardChess.EditorTools
         /// 백 룬 글자 마스크. 기물마다 글자 모양이 달라서(킹·퀸: 주황 띠 위 밝은 노란 글자, 나머지: 베이지 대리석 위 주황 글자)
         /// 색 하나로 자르지 않고 "주변보다 튀는" 픽셀을 잡는다. 주변 평균은 UV 바깥(검은 배경)을 빼고 낸다.
         /// </summary>
-        static void WhiteGlyphMask(Color32[] px, int w, int h, float[] mask)
+        internal static void WhiteGlyphMask(Color32[] px, int w, int h, float[] mask)
         {
             int n = px.Length;
             var hue = new float[n]; var sat = new float[n]; var val = new float[n]; var lum = new float[n]; var valid = new float[n];
@@ -466,7 +466,7 @@ namespace WizardChess.EditorTools
                 }
         }
 
-        static double[] Integral(float[] a, int w, int h, float[] weight)
+        internal static double[] Integral(float[] a, int w, int h, float[] weight)
         {
             var I = new double[(w + 1) * (h + 1)];
             for (int y = 0; y < h; y++)
@@ -482,13 +482,13 @@ namespace WizardChess.EditorTools
             return I;
         }
 
-        static double BoxSum(double[] I, int w, int x0, int x1, int y0, int y1)
+        internal static double BoxSum(double[] I, int w, int x0, int x1, int y0, int y1)
         {
             int s = w + 1;
             return I[y1 * s + x1] - I[y0 * s + x1] - I[y1 * s + x0] + I[y0 * s + x0];
         }
 
-        static float Band(float hue, float lo, float hi, float soft)
+        internal static float Band(float hue, float lo, float hi, float soft)
         {
             float d = hue < lo ? Mathf.Min(lo - hue, hue + 1f - hi) : hue > hi ? Mathf.Min(hue - hi, lo + 1f - hue) : 0f;
             return Mathf.Clamp01(1f - d / soft);

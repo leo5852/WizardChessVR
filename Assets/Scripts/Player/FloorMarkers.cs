@@ -57,7 +57,9 @@ namespace WizardChess.Player
         class Label
         {
             public TextMeshPro text;
+            public WizardChess.UI.ScrollPanel scroll;   // 테마가 있으면 양피지 스크롤 위 잉크 글자
             public Vector2Int square;
+            public Transform Root => scroll != null ? scroll.transform : text.transform;
         }
 
         readonly Dictionary<string, Layer> layers = new Dictionary<string, Layer>();
@@ -117,18 +119,26 @@ namespace WizardChess.Player
         {
             if (!labels.TryGetValue(key, out var lb) || lb.text == null)
             {
-                lb = new Label { text = CreateLabel(key) };
+                lb = CreateLabel(key);
                 labels[key] = lb;
             }
             lb.square = square;
-            lb.text.text = message;
-            lb.text.gameObject.SetActive(true);
+            bool wasHidden = !lb.Root.gameObject.activeSelf;
+            lb.Root.gameObject.SetActive(true);
+            if (lb.scroll != null)
+            {
+                float sq = Geometry.IsValid ? Geometry.SquareSizeWorld : 1f;
+                bool changed = lb.text.text != message;
+                lb.scroll.SetText(message, sq * 0.4f, sq * 0.5f, sq * 3f);
+                if (wasHidden || changed) lb.scroll.Unroll(0.2f);
+            }
+            else lb.text.text = message;
             UpdateLabel(lb);
         }
 
         public void ClearLabel(string key)
         {
-            if (labels.TryGetValue(key, out var lb) && lb.text != null) lb.text.gameObject.SetActive(false);
+            if (labels.TryGetValue(key, out var lb) && lb.text != null) lb.Root.gameObject.SetActive(false);
         }
 
         // ───────────────────────── 내부 ─────────────────────────
@@ -136,7 +146,7 @@ namespace WizardChess.Player
         void LateUpdate()
         {
             foreach (var lb in labels.Values)
-                if (lb.text != null && lb.text.gameObject.activeSelf) UpdateLabel(lb);
+                if (lb.text != null && lb.Root.gameObject.activeSelf) UpdateLabel(lb);
         }
 
         void UpdateLabel(Label lb)
@@ -144,18 +154,27 @@ namespace WizardChess.Player
             if (!Geometry.IsValid) return;
             float sq = Geometry.SquareSizeWorld;
             Vector3 pos = Geometry.SquareTopWorld(lb.square.x, lb.square.y) + Vector3.up * (sq * 2.2f);
-            lb.text.transform.position = pos;
+            lb.Root.position = pos;
             var cam = Camera.main;
             if (cam != null)
             {
                 Vector3 look = pos - cam.transform.position;
                 look.y = 0f;
-                if (look.sqrMagnitude > 1e-6f) lb.text.transform.rotation = Quaternion.LookRotation(look, Vector3.up);
+                if (look.sqrMagnitude > 1e-6f) lb.Root.rotation = Quaternion.LookRotation(look, Vector3.up);
             }
-            lb.text.rectTransform.sizeDelta = new Vector2(sq * 2.4f, sq * 0.5f);
+            if (lb.scroll == null) lb.text.rectTransform.sizeDelta = new Vector2(sq * 2.4f, sq * 0.5f);
         }
 
-        TextMeshPro CreateLabel(string key)
+        Label CreateLabel(string key)
+        {
+            // 테마(UiTheme)가 있으면 양피지 스크롤 위 잉크 글자
+            var panel = WizardChess.UI.ScrollPanel.Create("FloorLabel_" + key, transform);
+            if (panel.IsValid) return new Label { text = panel.Text, scroll = panel };
+            Destroy(panel.gameObject);
+            return new Label { text = CreateText(key) };
+        }
+
+        TextMeshPro CreateText(string key)
         {
             var go = new GameObject("FloorLabel_" + key);
             go.transform.SetParent(transform, false);

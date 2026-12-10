@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 245c81ae7c9313e45b6ab35f3a38569e, type: 3}
+  m_Name: WeaponLibrary
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.WeaponLibrary
+  white:
+    knight: {fileID: 1650582276624621839, guid: 65111c6676a79f0429b7e7be054231d8, type: 3}
+    bishop: {fileID: 3864259688100457084, guid: 2f531d7b27a5c9f459570711b92e0a72, type: 3}
+    rook: {fileID: 1179536845964257931, guid: 4ca7fbb35d9699c42b7761f0ab1a3563, type: 3}
+    queen: {fileID: 5698851078911369037, guid: 99358eb862a95b34fa54f6cd8bef3768, type: 3}
+    king: {fileID: 6509722750226046009, guid: 1cfa4d3b18ddb234a9d1bce490bfb8cc, type: 3}
+  black:
+    knight: {fileID: 4866635130336651938, guid: e4f82f1e891d3704f8c123b74abb4953, type: 3}
+    bishop: {fileID: 396267486758281563, guid: 10567243bb4079246ae0bba87ed7347d, type: 3}
+    rook: {fileID: 1310262495686879539, guid: d3ed3cc1a2556fb4e9296c35af260d60, type: 3}
+    queen: {fileID: 5542576949498666092, guid: 2bcf5d16411c33f46a8debe1ee3e0d44, type: 3}
+    king: {fileID: 3945225480275669588, guid: af802ff1a0895e64990893199cdb1da0, type: 3}
+  whiteArrow: {fileID: 2476441991666249607, guid: 69e064757c55796428ddd9847fa87f6b, type: 3}
+  blackArrow: {fileID: 8043122683641872633, guid: 02e7ddf0a0a09e440a00b703be58ace9, type: 3}
