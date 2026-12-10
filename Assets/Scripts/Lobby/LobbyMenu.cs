@@ -301,7 +301,7 @@ namespace WizardChess.Lobby
 
             string title = won ? "승리" : draw ? "무승부" : "패배";
             string detail = BoardView.EndReasonText(gameFlow.EndReason);
-            if (startedFromLobby) detail = DifficultyInfo.Name(CurrentDifficulty) + "  ·  " + detail;
+            if (startedFromLobby) detail = "난이도: " + DifficultyInfo.Name(CurrentDifficulty) + "\n" + detail;
             if (resultRoutine != null) StopCoroutine(resultRoutine);
             resultRoutine = StartCoroutine(ShowResult(title, detail, unlock));
         }
@@ -534,7 +534,7 @@ namespace WizardChess.Lobby
         // 결과: 양피지 위에 승리/패배/무승부, 난이도·끝난 이유, 해금 안내, 타이틀로 버튼
         void BuildResult(RectTransform page)
         {
-            const float w = 640f, h = 440f, top = 120f;
+            const float w = 640f, h = 480f, top = 100f;
             if (theme != null && theme.scrollSprite != null)
             {
                 var paper = NewImage("Paper", page, Color.white, theme.scrollSprite);
@@ -544,10 +544,12 @@ namespace WizardChess.Lobby
             }
             resultTitle = NewText("Title", page, 84f, true, Ink);
             Place(resultTitle.rectTransform, 0f, top + 50f, w - 120f, 110f);
-            resultDetail = NewText("Detail", page, Body + 4f, false, Ink);
-            Place(resultDetail.rectTransform, 0f, top + 165f, w - 120f, 40f);
-            resultUnlock = NewText("Unlock", page, Body + 2f, true, new Color(0.55f, 0.18f, 0.06f));
-            Place(resultUnlock.rectTransform, 0f, top + 215f, w - 120f, 40f);
+            // 두 줄: "난이도: 초심자" / 끝난 이유 (예: 기권)
+            resultDetail = NewText("Detail", page, 38f, true, Ink);
+            resultDetail.lineSpacing = 10f;
+            Place(resultDetail.rectTransform, 0f, top + 160f, w - 120f, 100f);
+            resultUnlock = NewText("Unlock", page, 32f, true, new Color(0.55f, 0.18f, 0.06f));
+            Place(resultUnlock.rectTransform, 0f, top + 262f, w - 120f, 40f);
             NewMenuButton("ToTitle", page, "타이틀로", 0f, top + h - 140f, 320f, 84f, ReturnToTitle);
         }
 
