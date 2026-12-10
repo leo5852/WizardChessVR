@@ -67,11 +67,15 @@ namespace WizardChess.Environment
 
         public Color TorchColor => torchColor;
         public float TorchIntensity => torchIntensity;
+        /// <summary>횃불 밝기 배율 (대기 공간에서 0으로 두었다가 대국 시작 때 1로 올린다)</summary>
+        public float TorchScale { get; set; } = 1f;
         public float TorchRange => torchRange;
         public float Flicker => flicker;
 
         /// <summary>홀을 다 지었는지</summary>
         public bool IsBuilt { get; private set; }
+        /// <summary>홀 바닥 타일과 발밑 충돌판 (대기 공간은 바닥만 미리 보여 주고 나머지를 시작 때 짓는다)</summary>
+        public readonly List<Transform> FloorParts = new List<Transform>();
         /// <summary>비워 둔 영역의 반폭 (m). 이 안에는 아무것도 두지 않는다.</summary>
         public float ClearHalfSize { get; private set; }
 
@@ -171,6 +175,7 @@ namespace WizardChess.Environment
         {
             // 발밑 충돌판: 홀 바닥(층계참 앞벽까지)을 덮는 상자 하나 (윗면이 바닥 높이)
             var col = new GameObject("FloorCollider").AddComponent<BoxCollider>();
+            FloorParts.Add(col.transform);
             col.transform.SetParent(transform, false);
             col.center = new Vector3(0f, -0.25f, (landingStart - h) * 0.5f);
             col.size = new Vector3(2f * h, 0.5f, landingStart + h);
@@ -179,7 +184,7 @@ namespace WizardChess.Environment
             {
                 // 바닥은 층계참 앞벽까지 깐다. 계단 시작선에서 끊으면 계단 양옆(층계참 앞벽 앞) 바닥이 비어 하늘이 보인다
                 for (float z = -h + grid; z <= landingStart + 0.01f; z += grid)
-                    Spawn(floorTile, new Vector3(x, 0f, z), 0f);
+                    FloorParts.Add(Spawn(floorTile, new Vector3(x, 0f, z), 0f).transform);
                 Spawn(floorTile, new Vector3(x, Landing, back), 0f);                 // 층계참 바닥
                 // 천장: Z축 180°면 타일이 피벗에서 -X·-Z로 펼쳐지고 아래를 향한다
                 for (float z = -h + grid; z <= back + 0.01f; z += grid)
@@ -395,7 +400,7 @@ namespace WizardChess.Environment
             float n = Mathf.PerlinNoise(seed, Time.time * 3f) - 0.5f;
             lightComp.color = hall.TorchColor;
             lightComp.range = hall.TorchRange;
-            lightComp.intensity = hall.TorchIntensity * (1f + n * 2f * hall.Flicker);
+            lightComp.intensity = hall.TorchIntensity * hall.TorchScale * (1f + n * 2f * hall.Flicker);
         }
     }
 }

@@ -243,6 +243,7 @@ namespace WizardChess.Command
         /// 탑승 기물을 고르는 중(고르기 전에는 내 턴이 시작되지 않는다, #4).
         /// </summary>
         bool InputBlocked => CaptureCinematic.IsPlaying
+                             || WizardChess.Lobby.LobbyMenu.IsShowing || WizardChess.Lobby.LobbyPieces.IsArriving || WizardChess.Lobby.LobbyEnvironment.IsTransitioning   // 대기 공간·기물 내려앉는 중
                              || (boarding != null && (boarding.IsTransitioning || boarding.IsSelecting));
 
         void OnToggle(InputAction.CallbackContext _)

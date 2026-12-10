@@ -563,6 +563,12 @@ namespace WizardChess
             SetStatus(side + " 차례 (" + who + ")" + check);
         }
 
+        /// <summary>차례 표시를 보이거나 숨긴다. 대기 공간(타이틀·대국 설정)에서는 숨긴다.</summary>
+        public void SetStatusVisible(bool visible)
+        {
+            if (statusText != null) statusText.gameObject.SetActive(visible);
+        }
+
         void SetStatus(string message)
         {
             if (statusText != null) statusText.text = message;
