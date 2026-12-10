@@ -46,6 +46,18 @@ namespace WizardChess.Environment
 
         readonly HashSet<Renderer> applied = new HashSet<Renderer>();
         readonly List<Renderer> found = new List<Renderer>();   // 다시 찾을 때 매번 배열을 새로 만들지 않게 재사용
+        readonly List<Renderer> extraFound = new List<Renderer>();
+        // 보드 밖에 있지만 같은 발광을 받을 것 (손에 든 무기 등). 지워지면 저절로 빠진다
+        static readonly List<Transform> extraRoots = new List<Transform>();
+
+        /// <summary>진영의 룬 발광 색 (밝기 포함). 백은 금빛, 흑은 시안. 다른 연출(AI 생각 중 마법진 등)도 같은 색을 쓰게 한다</summary>
+        public Color GlowColor(bool white) => white ? whiteColor * whiteIntensity : blackColor * blackIntensity;
+
+        /// <summary>보드 밖 오브젝트(손에 든 무기 등)도 기물과 같은 발광 색·밝기·번짐을 받게 한다. 재질 이름이 _White/_Black으로 끝나야 한다</summary>
+        public static void Include(Transform root)
+        {
+            if (root != null && !extraRoots.Contains(root)) extraRoots.Add(root);
+        }
         readonly Dictionary<Texture, RenderTexture> glowMaps = new Dictionary<Texture, RenderTexture>();
         MaterialPropertyBlock block;
         Material blurMaterial;
@@ -91,6 +103,12 @@ namespace WizardChess.Environment
                 if (pair.Value != null && !pair.Value.IsCreated()) { pair.Value.Create(); Bake(pair.Key, pair.Value); }
 
             GetComponentsInChildren(true, found);
+            extraRoots.RemoveAll(t => t == null);
+            foreach (var t in extraRoots)
+            {
+                t.GetComponentsInChildren(true, extraFound);
+                found.AddRange(extraFound);
+            }
             foreach (var r in found)
             {
                 if (applied.Contains(r)) continue;

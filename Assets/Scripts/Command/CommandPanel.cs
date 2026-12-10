@@ -243,6 +243,7 @@ namespace WizardChess.Command
         /// 탑승 기물을 고르는 중(고르기 전에는 내 턴이 시작되지 않는다, #4).
         /// </summary>
         bool InputBlocked => CaptureCinematic.IsPlaying
+                             || WizardChess.Lobby.LobbyMenu.IsShowing || WizardChess.Lobby.LobbyPieces.IsArriving || WizardChess.Lobby.LobbyEnvironment.IsTransitioning   // 대기 공간·기물 내려앉는 중
                              || (boarding != null && (boarding.IsTransitioning || boarding.IsSelecting));
 
         void OnToggle(InputAction.CallbackContext _)
@@ -647,8 +648,30 @@ namespace WizardChess.Command
                 panelRoot.AddComponent<TrackedDeviceGraphicRaycaster>();    // XR 레이
             }
 
-            var bg = NewRounded("Background", rootRect, panelColor, PanelRadius);
-            Stretch(bg.rectTransform);
+            // 배경: UI 테마(UiTheme)가 있으면 양피지 스크롤 그림. 양쪽 두루마리는 늘어나지 않고(9-slice) 패널 양옆에 붙는다
+            var theme = WizardChess.UI.UiTheme.Load();
+            parchment = theme != null && theme.scrollSprite != null;
+            Image bg;
+            if (parchment)
+            {
+                ink = theme.ink;
+                cardColor = new Color(ink.r, ink.g, ink.b, 0.08f);
+                bg = NewImage("Background", rootRect, Color.white, theme.scrollSprite);
+                bg.type = Image.Type.Sliced;
+                float spriteHeight = theme.scrollSprite.rect.height;
+                float bgHeight = Height * 1.16f;                                   // 양피지 위아래 찢어진 가장자리는 내용 바깥으로
+                float roll = theme.spriteRollPixels * bgHeight / spriteHeight;    // 두루마리 폭 (캔버스 픽셀)
+                bg.pixelsPerUnitMultiplier = spriteHeight / bgHeight;             // 두루마리가 높이에 맞는 비율로
+                var rt = bg.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(Width + 2f * roll + 20f, bgHeight);
+                rt.anchoredPosition = Vector2.zero;
+            }
+            else
+            {
+                bg = NewRounded("Background", rootRect, panelColor, PanelRadius);
+                Stretch(bg.rectTransform);
+            }
             bg.raycastTarget = true;   // 패널 어디를 눌러도 뒤의 3D 보드나 물체까지 클릭이 새지 않게
 
             BuildLeftColumn(rootRect);
@@ -684,7 +707,7 @@ namespace WizardChess.Command
                 PlaceTop(voiceHeader.rectTransform, FrameTop + 300, ButtonWidth, 28, -ColumnX);
 
                 // 문장 영역을 누르면 다시 듣는다 (기획 #6, 왼손 X와 같다)
-                var listenArea = NewRounded("VoiceArea", root, new Color(1f, 1f, 1f, 0.04f), ButtonRadius);
+                var listenArea = NewRounded("VoiceArea", root, TintFill(new Color(1f, 1f, 1f, 0.04f)), ButtonRadius);
                 PlaceTop(listenArea.rectTransform, FrameTop + 330, ButtonWidth + 16, 168, -ColumnX);
                 listenArea.raycastTarget = true;
                 var listenButton = listenArea.gameObject.AddComponent<Button>();
@@ -939,7 +962,8 @@ namespace WizardChess.Command
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
             var t = go.AddComponent<TextMeshProUGUI>();
-            if (font != null) t.font = font;
+            var f = WizardChess.UI.UiTheme.FontOr(font);   // 게임 전체 글꼴 (국립박물관문화재단 클래식)
+            if (f != null) t.font = f;
             if (alwaysOnTop)
             {
                 if (textMaterial == null) textMaterial = AlwaysOnTop(t.fontSharedMaterial);
@@ -947,7 +971,7 @@ namespace WizardChess.Command
             }
             t.fontSize = size;
             t.alignment = align;
-            t.color = color;
+            t.color = TintText(color);
             t.raycastTarget = false;
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.overflowMode = TextOverflowModes.Ellipsis;
@@ -968,9 +992,36 @@ namespace WizardChess.Command
             button.colors = colors;
             button.navigation = new Navigation { mode = Navigation.Mode.None };
             labelText = NewText("Label", img.rectTransform, fontSize, TextAlignmentOptions.Center, Color.white);
+            labelText.color = Color.white;   // 색 버튼 위 글자는 양피지여도 흰색
             Stretch(labelText.rectTransform);
             labelText.text = label;
             return button;
+        }
+
+        bool parchment;
+        Color ink = Color.black;
+
+        /// <summary>양피지 배경이면 밝은 글자·면 색을 잉크 색으로 (투명도는 그대로). 어두운 배경 기준으로 정한 색을 그대로 쓰게 한다</summary>
+        Color Tint(Color c)
+        {
+            if (!parchment || c.r + c.g + c.b < 2.2f) return c;
+            return new Color(ink.r, ink.g, ink.b, c.a);
+        }
+
+        /// <summary>면(상자)용: 어두운 배경에서 아주 옅게(4%) 쓰던 상자는 양피지에서 안 보이므로 잉크로 조금 진하게</summary>
+        Color TintFill(Color c)
+        {
+            Color t = Tint(c);
+            if (parchment && t != c) t.a = Mathf.Max(c.a * 3f, 0.14f);
+            return t;
+        }
+
+        /// <summary>글자용: 잉크 색으로 바꾸고, 어두운 배경에서 흐리게(반투명) 쓰던 글자는 양피지에서 너무 옅어지므로 진하게</summary>
+        Color TintText(Color c)
+        {
+            Color t = Tint(c);
+            if (parchment && t != c) t.a = Mathf.Lerp(c.a, 1f, 0.6f);
+            return t;
         }
 
         static void Stretch(RectTransform rt)

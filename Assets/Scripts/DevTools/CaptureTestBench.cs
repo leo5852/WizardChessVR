@@ -235,8 +235,18 @@ namespace WizardChess.DevTools
         void OnGUI()
         {
             if (!showPanel) return;
-            GUILayout.BeginArea(new Rect(10, 10, 330, 250), GUI.skin.box);
-            GUILayout.Label("<b>잡기 연출 테스트</b>", new GUIStyle(GUI.skin.label) { richText = true });
+            // 하늘·바닥이 밝아도 읽히게 어두운 바탕에 흰 글씨
+            var area = new Rect(10, 10, 330, 170);
+            Color old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.75f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = old;
+            var label = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true };
+            label.normal.textColor = Color.white;
+            var small = new GUIStyle(label) { fontSize = 10 };
+            small.normal.textColor = new Color(0.8f, 0.8f, 0.8f);
+            GUILayout.BeginArea(new Rect(area.x + 6, area.y + 4, area.width - 12, area.height - 8));
+            GUILayout.Label("<b>잡기 연출 테스트</b>", label);
             GUILayout.BeginHorizontal();
             for (int i = 0; i < 4; i++)
             {
@@ -252,8 +262,8 @@ namespace WizardChess.DevTools
             if (GUILayout.Button("8 다시")) Play(lastType);
             if (GUILayout.Button("P 여섯 기물 연속") && !Busy) running = StartCoroutine(PlayAll());
             GUILayout.EndHorizontal();
-            GUILayout.Label(status);
-            GUILayout.Label("7 = 방식 바꾸기 · ④는 휘두르거나 F4 · 폰은 ④ 대신 ③(자동 공격)", new GUIStyle(GUI.skin.label) { fontSize = 10, wordWrap = true });
+            GUILayout.Label(status, label);
+            GUILayout.Label("7 = 방식 바꾸기 · ④는 휘두르거나 F4 · 폰은 ④ 대신 ③(자동 공격)", small);
             GUILayout.EndArea();
         }
     }

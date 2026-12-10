@@ -34,8 +34,67 @@ namespace WizardChess.AI
         [Tooltip("Stockfish Skill Level. 0이 가장 약하고 20이 최강. (난이도 조절 2)")]
         [Range(0, 20)] [SerializeField] int skillLevel = 5;
 
+        [Tooltip("이 확률(0~1)로 Stockfish 대신 일부러 약한 수를 둔다. 대국 설정의 난이도가 Configure로 바꾼다 (난이도 조절 3)")]
+        [Range(0f, 1f)] [SerializeField] float weakMoveChance = 0f;
+        [Tooltip("약한 수를 둘 때 바로 잡을 수 있는 기물은 잡는다. 끄면 완전히 아무 수")]
+        [SerializeField] bool greedyWeakMove = true;
+        [Tooltip("0보다 크면 UCI_Elo로 레이팅을 지정한다 (Stockfish는 1320 이상만 된다)")]
+        [SerializeField] int limitElo = 0;
+        [Tooltip("0보다 크면 깊이 대신 이 시간(ms)만큼 생각한다")]
+        [SerializeField] int moveTimeMs = 0;
+
         // 패키지 매니저가 압축을 풀도록 파일 이름은 "lib"로 시작하고 ".so"로 끝나야 한다.
         const string AndroidEngineFileName = "libstockfish.so";
+
+        static readonly System.Random Rng = new System.Random();
+
+        /// <summary>난이도에 맞춰 세기를 바꾼다. 다음에 고르는 수부터 적용된다.</summary>
+        public void Configure(AiStrength s)
+        {
+            weakMoveChance = Mathf.Clamp01(s.weakMoveChance);
+            greedyWeakMove = s.greedyWeakMove;
+            skillLevel = Mathf.Clamp(s.skillLevel, 0, 20);
+            searchDepth = Mathf.Clamp(s.depth, 1, 30);
+            limitElo = s.elo > 0 ? Mathf.Max(1320, s.elo) : 0;
+            moveTimeMs = Mathf.Max(0, s.moveTimeMs);
+        }
+
+        /// <summary>
+        /// 일부러 둔 약한 수. greedy면 바로 잡을 수 있는 기물 중 가장 값진 것을 잡고(지켜지는지는 보지 않음), 잡을 게 없으면 아무 수.
+        /// </summary>
+        static Move? WeakMove(Board board, bool greedy)
+        {
+            var moves = board.GetLegalMoves();
+            if (moves.Count == 0) return null;
+            if (greedy)
+            {
+                int best = 0;
+                var picks = new System.Collections.Generic.List<Move>();
+                foreach (var m in moves)
+                {
+                    int v = m.IsEnPassant ? 1 : PieceValue(board[m.ToX, m.ToY].Type, board[m.ToX, m.ToY].IsEmpty);
+                    if (v <= 0 || v < best) continue;
+                    if (v > best) { best = v; picks.Clear(); }
+                    picks.Add(m);
+                }
+                if (picks.Count > 0) return picks[Rng.Next(picks.Count)];
+            }
+            return moves[Rng.Next(moves.Count)];
+        }
+
+        static int PieceValue(PieceType t, bool empty)
+        {
+            if (empty) return 0;
+            switch (t)
+            {
+                case PieceType.Pawn: return 1;
+                case PieceType.Knight:
+                case PieceType.Bishop: return 3;
+                case PieceType.Rook: return 5;
+                case PieceType.Queen: return 9;
+                default: return 0;   // 킹은 잡히지 않는다
+            }
+        }
 
         Process process;
         // 엔진과 주고받는 한 번의 탐색(명령 → bestmove 읽기)을 한 스레드만 하게 한다.
@@ -48,6 +107,10 @@ namespace WizardChess.AI
 
         public override Task<Move?> ChooseMoveAsync(Board board)
         {
+            // 난이도: 일정 비율로 일부러 약한 수 (같은 수에 늘 같은 답을 하지 않게 하는 효과도 있다, 기획 #7)
+            if (weakMoveChance > 0f && Rng.NextDouble() < weakMoveChance)
+                return Task.FromResult(WeakMove(board, greedyWeakMove));
+
             // Unity / Java API는 메인 스레드에서 읽고, 엔진 입출력은 백그라운드 스레드에서 돌려 게임이 멈추지 않게 한다
             string fullPath;
             if (!TryGetEnginePath(out fullPath))
@@ -57,7 +120,7 @@ namespace WizardChess.AI
             }
 
             string fen = board.ToFen();
-            int depth = searchDepth, skill = skillLevel;
+            int depth = searchDepth, skill = skillLevel, elo = limitElo, moveTime = moveTimeMs;
             int requestGeneration = Volatile.Read(ref generation);
 
             return Task.Run(() =>
@@ -75,9 +138,11 @@ namespace WizardChess.AI
                         {
                             // 기다리는 동안 새 판이 시작됐거나 기권했으면 탐색하지 않는다
                             if (requestGeneration != Volatile.Read(ref generation)) return (Move?)null;
+                            Send("setoption name UCI_LimitStrength value " + (elo > 0 ? "true" : "false"));
+                            if (elo > 0) Send("setoption name UCI_Elo value " + elo);
                             Send("setoption name Skill Level value " + skill);
                             Send("position fen " + fen);
-                            Send("go depth " + depth);
+                            Send(moveTime > 0 ? "go movetime " + moveTime : "go depth " + depth);
                         }
                         // 응답 읽기는 writeSync 밖에서 해야 CancelSearch가 stop을 보낼 수 있다
                         bestLine = ReadUntil("bestmove");   // 예: "bestmove e2e4 ponder e7e5"

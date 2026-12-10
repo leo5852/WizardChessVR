@@ -131,6 +131,7 @@ namespace WizardChess.Player
             gameFlow.OnGameStarted += HandleGameStarted;
             gameFlow.OnTurnStart += HandleTurnStart;
             gameFlow.OnMoveDecided += HandleMoveDecided;
+            gameFlow.OnGameOver += HandleGameOver;
         }
 
         void OnDisable()
@@ -141,6 +142,7 @@ namespace WizardChess.Player
             gameFlow.OnGameStarted -= HandleGameStarted;
             gameFlow.OnTurnStart -= HandleTurnStart;
             gameFlow.OnMoveDecided -= HandleMoveDecided;
+            gameFlow.OnGameOver -= HandleGameOver;
             RestoreAdapter();
         }
 
@@ -277,6 +279,8 @@ namespace WizardChess.Player
             // BoardView가 같은 이벤트에서 기물을 다시 만들므로 한 프레임 기다린다
             yield return null;
             if (placer != null) placer.PlaceInRoom(gameFlow.PlayerColor, Head);
+            // 대기 공간에서 시작했으면 떠다니던 기물이 다 내려앉은 뒤에 고른다 (기획 #4 "기물이 다 놓이면 탑승 기물 선택")
+            while (WizardChess.Lobby.LobbyPieces.IsArriving || WizardChess.Lobby.LobbyEnvironment.IsTransitioning) yield return null;
             BeginSelection(SelectReason.Initial, null);
         }
 
@@ -299,6 +303,26 @@ namespace WizardChess.Player
             if (fader != null) fader.ClearImmediate();
             if (hint != null) hint.Hide();
             RestoreAdapter();
+        }
+
+        // ───────────────────────── 대국 끝 ─────────────────────────
+
+        void HandleGameOver(GameResult result)
+        {
+            // 기권하면 BoardView가 기물을 모두 다시 만든다. 그러면 내가 탄 기물도 새로 보이게 되어
+            // 발밑(=내 자리)에 기물이 생겨 몸과 겹친다. 다시 만든 뒤(다음 프레임)에 탄 기물을 다시 숨긴다.
+            if (IsSelecting) EndSelection();
+            if (IsBoarded) StartCoroutine(RehideBoardedPiece());
+        }
+
+        IEnumerator RehideBoardedPiece()
+        {
+            yield return null;
+            if (!IsBoarded) yield break;
+            var now = Geometry.FindPieceObject(BoardedX, BoardedY);
+            if (now == null || now == hiddenPiece) yield break;
+            hiddenPiece = now;
+            BoardGeometry.SetVisible(hiddenPiece, false);
         }
 
         // ───────────────────────── 탑승 기물 고르기 ─────────────────────────
@@ -599,11 +623,14 @@ namespace WizardChess.Player
             if (weaponHand == null) return;
 
             if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
-            CurrentWeaponInfo = WeaponFactory.Create(type, weapons != null ? weapons.Get(type) : null, defaultWeaponMaterial);
+            CurrentWeaponInfo = WeaponFactory.Create(type, WeaponPrefab(type, gameFlow != null ? gameFlow.PlayerColor : PieceColor.White), defaultWeaponMaterial);
             GameObject w = CurrentWeaponInfo.Root;
             // 손(컨트롤러)의 자식: 무기는 버튼을 누르지 않아도 늘 손에 있다 (기획 #6)
             w.transform.SetParent(weaponHand, false);
             CurrentWeapon = w;
+            SetHandModelVisible(false);   // 컨트롤러 모양이 무기와 겹쳐 보이지 않게 (무기가 손을 대신한다)
+            // 무기 룬도 기물과 같은 발광 색·번짐으로 (보드 밖이라 PieceGlow가 따로 챙기게 한다)
+            WizardChess.Environment.PieceGlow.Include(w.transform);
 
             if (CurrentWeaponInfo.BowTop != null && CurrentWeaponInfo.BowBottom != null)
             {
@@ -611,6 +638,9 @@ namespace WizardChess.Player
                 bow.top = CurrentWeaponInfo.BowTop;
                 bow.bottom = CurrentWeaponInfo.BowBottom;
                 bow.detector = GetComponent<SwingGestureDetector>();
+                // 당기는 동안 시위에 걸 화살 (내 진영)
+                WeaponLibrary library = WeaponLibrary.Load();
+                bow.arrowPrefab = library != null ? library.Arrow(gameFlow != null ? gameFlow.PlayerColor : PieceColor.White) : null;
             }
 
             // 무기는 포인터를 겸한다: 빛줄기가 무기 끝에서 나간다 (기획 #5)
@@ -619,10 +649,33 @@ namespace WizardChess.Player
             pointerFromHand = false;   // 패널이 열려 있으면 다음 Update에서 손으로 옮긴다
         }
 
+        // 무기를 쥔 동안 숨겨 둔 오른손 컨트롤러 모양 (컨트롤러 본체·찌르기 포인터 구). 레이저 선은 그대로 둔다
+        readonly List<Renderer> hiddenHandModel = new List<Renderer>();
+
+        void SetHandModelVisible(bool visible)
+        {
+            if (visible)
+            {
+                foreach (var r in hiddenHandModel) if (r != null) r.enabled = true;
+                hiddenHandModel.Clear();
+                return;
+            }
+            if (weaponHand == null) return;
+            foreach (var r in weaponHand.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r is LineRenderer || r is TrailRenderer) continue;                              // 레이저·궤적
+                if (CurrentWeapon != null && r.transform.IsChildOf(CurrentWeapon.transform)) continue;   // 무기 자신
+                if (!r.enabled) continue;
+                r.enabled = false;
+                hiddenHandModel.Add(r);
+            }
+        }
+
         void DestroyWeapon()
         {
             if (CurrentWeapon != null) Destroy(CurrentWeapon);
             CurrentWeapon = null;
+            SetHandModelVisible(true);   // 무기가 없으면(탈 기물 고를 때) 컨트롤러 모양을 다시 보여 준다
             CurrentWeaponInfo = default;
             // 무기가 없으면 빈 손에서 포인터가 나간다 (갈아탈 기물 고를 때)
             if (pointer != null) pointer.AttachTo(null);
@@ -633,11 +686,23 @@ namespace WizardChess.Player
         /// <summary>블링크: 어두워짐 → whileDark 실행 → 밝아짐 → 오른손 약한 진동. 입력은 막힌다(IsTransitioning).</summary>
         public IEnumerator BlinkRoutine(Action whileDark) => Blink(whileDark);
 
-        /// <summary>기물 종류에 맞는 무기를 하나 만든다(손에 붙이지 않음). 상대 기물의 공격 연출에 쓴다 (기획 #8).</summary>
-        public WeaponInstance CreateWeapon(PieceType type)
+        /// <summary>기물 종류·진영에 맞는 무기를 하나 만든다(손에 붙이지 않음). 상대 기물의 공격 연출에 쓴다 (기획 #8).</summary>
+        public WeaponInstance CreateWeapon(PieceType type, PieceColor color)
         {
             if (defaultWeaponMaterial == null) defaultWeaponMaterial = Resources.Load<Material>("WizardChess/BoardPrimitive");
-            return WeaponFactory.Create(type, weapons != null ? weapons.Get(type) : null, defaultWeaponMaterial);
+            return WeaponFactory.Create(type, WeaponPrefab(type, color), defaultWeaponMaterial);
+        }
+
+        /// <summary>
+        /// 무기 프리팹: 인스펙터 weapons 칸에 넣은 게 있으면 그것(진영 구분 없음), 없으면 WeaponLibrary의 진영별 무기.
+        /// 둘 다 없으면 null → WeaponFactory가 도형 무기를 만든다.
+        /// </summary>
+        GameObject WeaponPrefab(PieceType type, PieceColor color)
+        {
+            GameObject prefab = weapons != null ? weapons.Get(type) : null;
+            if (prefab != null) return prefab;
+            WeaponLibrary library = WeaponLibrary.Load();
+            return library != null ? library.Get(type, color) : null;
         }
 
         /// <summary>

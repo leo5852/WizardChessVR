@@ -59,6 +59,10 @@ namespace WizardChess.Player
         public float SquareSize => Geometry.IsValid ? Geometry.SquareSizeWorld : 0f;
         /// <summary>보드를 한 번이라도 깔았는지</summary>
         public bool IsPlaced { get; private set; }
+        /// <summary>PlaceInRoom을 부른 횟수. 배너처럼 판 방향을 따라야 하는 것이 "다시 깔렸는지" 알아챌 때 쓴다</summary>
+        public int PlaceCount { get; private set; }
+        /// <summary>마지막으로 깔 때 플레이어에게서 상대 진영 쪽을 향하는 수평 방향 (시작할 때 바라보던 쪽)</summary>
+        public Vector3 TowardOpponent { get; private set; } = Vector3.forward;
         /// <summary>예전 방식(방에 맞춰 줄이기 + 보드 맞추기)인지</summary>
         public bool FitToRoom => fitToRoom;
 
@@ -103,10 +107,12 @@ namespace WizardChess.Player
             Vector3 towardOpponent = ClosestAxis(look);
             Vector3 boardForward = playerColor == PieceColor.White ? towardOpponent : -towardOpponent;
             board.rotation = Quaternion.LookRotation(boardForward, Vector3.up);
+            TowardOpponent = towardOpponent.normalized;
 
             if (fitToRoom) Recenter();
             else StandBehindOwnRank(playerColor, towardOpponent, square, head);
             IsPlaced = true;
+            PlaceCount++;
             Debug.Log("[WizardChess 플레이어] 보드 배치: " + (fitToRoom ? "방에 맞춤" : "고정 크기 (킹 " + kingHeight.ToString("0.0#") + "m)")
                       + ", 영역 " + Area.Width.ToString("0.00") + "×" + Area.Depth.ToString("0.00")
                       + "m (" + (Area.FromDevice ? "기기 경계" : "대체 크기") + "), 칸 " + (square * 100f).ToString("0") + "cm");

@@ -125,6 +125,10 @@ namespace WizardChess
             SpawnAllPieces();
             built = true;
 
+            // 차례 표시를 양피지 스크롤 위 잉크 글자로 (UI 테마가 있을 때만), 던전 홀 기둥·천장에 가리지 않게
+            if (WizardChess.UI.ScrollBackdrop.Attach(statusText) != null && statusText.GetComponent<WizardChess.UI.BannerPlacement>() == null)
+                statusText.gameObject.AddComponent<WizardChess.UI.BannerPlacement>();
+
             if (rigPassesThroughPieces)
             {
                 int triggers = 0;
@@ -557,6 +561,12 @@ namespace WizardChess
             string who = toMove == gameFlow.PlayerColor ? "당신" : "AI";
             string check = gameFlow.IsInCheck(toMove) ? "  체크!" : "";
             SetStatus(side + " 차례 (" + who + ")" + check);
+        }
+
+        /// <summary>차례 표시를 보이거나 숨긴다. 대기 공간(타이틀·대국 설정)에서는 숨긴다.</summary>
+        public void SetStatusVisible(bool visible)
+        {
+            if (statusText != null) statusText.gameObject.SetActive(visible);
         }
 
         void SetStatus(string message)

@@ -37,13 +37,18 @@ namespace WizardChess.Player
         [SerializeField] float followDelay = 1f;
         [SerializeField] float followDuration = 0.5f;
 
-        [Header("색")]
+        [Tooltip("스크롤 높이 (m). 글자 한 줄은 이것의 약 절반")]
+        [SerializeField] float scrollHeight = 0.085f;
+
+        [Header("색 (스크롤이 없을 때)")]
         [SerializeField] Color defaultColor = new Color(1f, 0.96f, 0.86f);
         [SerializeField] Color mutedColor = new Color(0.75f, 0.75f, 0.75f);
         [SerializeField] Color taskColor = new Color(1f, 0.84f, 0.25f);
         [SerializeField] Color alertColor = new Color(1f, 0.45f, 0.4f);
 
         TextMeshPro text;
+        WizardChess.UI.ScrollPanel scroll;   // 테마가 있으면 양피지 스크롤 위에 잉크로 쓴다
+        Transform root;                      // 움직이는 쪽 (스크롤 또는 글자)
         float hideAt = -1f;
         float offAxisSince = -1f;
         bool sliding;
@@ -55,10 +60,21 @@ namespace WizardChess.Player
         public void Show(string message, float seconds = 2f, HintStyle style = HintStyle.Default)
         {
             if (!Build()) return;
-            bool wasHidden = !text.gameObject.activeSelf;
-            text.text = message;
-            text.color = ColorFor(style);
-            text.gameObject.SetActive(true);
+            bool wasHidden = !root.gameObject.activeSelf;
+            root.gameObject.SetActive(true);
+            if (scroll != null)
+            {
+                // 스크롤 높이 약 8.5cm (1.5m에서 글자 한 줄 약 4cm), 폭은 글자 길이에 맞춰 25cm~1.2m
+                bool changed = text.text != message;
+                scroll.SetText(message, scrollHeight, 0.25f, 1.2f);
+                scroll.Ink = InkFor(style);
+                if (wasHidden || changed) scroll.Unroll(0.25f);   // 펼쳐지며 나타난다
+            }
+            else
+            {
+                text.text = message;
+                text.color = ColorFor(style);
+            }
             hideAt = seconds > 0f ? Time.time + seconds : -1f;
             if (wasHidden) SnapToFront();   // 새로 뜰 때는 지금 보는 방향 앞에 놓는다
         }
@@ -66,22 +82,22 @@ namespace WizardChess.Player
         /// <summary>같은 문구가 이미 떠 있으면 다시 그리지 않는다 (매 프레임 부르는 용도).</summary>
         public void ShowSteady(string message, HintStyle style = HintStyle.Default)
         {
-            if (text != null && text.gameObject.activeSelf && text.text == message && hideAt < 0f) return;
+            if (root != null && root.gameObject.activeSelf && text.text == message && hideAt < 0f) return;
             Show(message, 0f, style);
         }
 
         public void Hide()
         {
-            if (text != null) text.gameObject.SetActive(false);
+            if (root != null) root.gameObject.SetActive(false);
             hideAt = -1f;
         }
 
-        public bool IsShowing(string message) => text != null && text.gameObject.activeSelf && text.text == message;
+        public bool IsShowing(string message) => root != null && root.gameObject.activeSelf && text.text == message;
 
         void Update()
         {
             if (hideAt > 0f && Time.time >= hideAt) Hide();
-            if (text == null || !text.gameObject.activeSelf) return;
+            if (root == null || !root.gameObject.activeSelf) return;
             Follow();
         }
 
@@ -96,13 +112,13 @@ namespace WizardChess.Player
             {
                 slideT += Time.deltaTime / followDuration;
                 float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(slideT));
-                text.transform.SetPositionAndRotation(Vector3.Lerp(slideFrom, slideTo, e), Quaternion.Slerp(slideFromRot, slideToRot, e));
+                root.SetPositionAndRotation(Vector3.Lerp(slideFrom, slideTo, e), Quaternion.Slerp(slideFromRot, slideToRot, e));
                 if (slideT >= 1f) sliding = false;
                 return;
             }
 
             ComputeFront(cam.transform, out Vector3 pos, out _);
-            Vector3 toHint = text.transform.position - cam.transform.position;
+            Vector3 toHint = root.position - cam.transform.position;
             Vector3 flatLook = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
             float angle = Vector3.Angle(Vector3.ProjectOnPlane(toHint, Vector3.up), flatLook);
             float distanceError = Mathf.Abs(Vector3.ProjectOnPlane(toHint, Vector3.up).magnitude - distance);
@@ -114,8 +130,8 @@ namespace WizardChess.Player
 
             offAxisSince = -1f;
             ComputeFront(cam.transform, out slideTo, out slideToRot);
-            slideFrom = text.transform.position;
-            slideFromRot = text.transform.rotation;
+            slideFrom = root.position;
+            slideFromRot = root.rotation;
             slideT = 0f;
             sliding = true;
         }
@@ -125,7 +141,7 @@ namespace WizardChess.Player
             var cam = Camera.main;
             if (cam == null) return;
             ComputeFront(cam.transform, out Vector3 pos, out Quaternion rot);
-            text.transform.SetPositionAndRotation(pos, rot);
+            root.SetPositionAndRotation(pos, rot);
             sliding = false;
             offAxisSince = -1f;
         }
@@ -146,8 +162,21 @@ namespace WizardChess.Player
         {
             if (text != null) return true;
 
+            // 테마(UiTheme)가 있으면 양피지 스크롤 위 잉크 글자
+            var panel = WizardChess.UI.ScrollPanel.Create("GuideBar");
+            if (panel.IsValid)
+            {
+                scroll = panel;
+                text = panel.Text;
+                root = panel.transform;
+                panel.gameObject.SetActive(false);
+                return true;
+            }
+            Destroy(panel.gameObject);
+
             var go = new GameObject("GuideBar_Temp");
             text = go.AddComponent<TextMeshPro>();
+            root = go.transform;
             if (font == null) font = FindKoreanFont();
             if (font != null) text.font = font;
             // 본문 크기 약 1.4° (1.5m에서 약 3.7cm) 기준. 한 줄, 넘치면 자동으로 줄인다.
@@ -161,6 +190,19 @@ namespace WizardChess.Player
             text.outlineColor = new Color32(30, 20, 10, 230);
             go.SetActive(false);
             return true;
+        }
+
+        /// <summary>스크롤 위 잉크 색: 기본 = 갈색 잉크, 안 되는 조작 = 흐린 잉크, 할 일 = 황토색, 경고 = 붉은 잉크</summary>
+        static Color InkFor(HintStyle s)
+        {
+            var theme = WizardChess.UI.UiTheme.Load();
+            switch (s)
+            {
+                case HintStyle.Muted: return theme.inkMuted;
+                case HintStyle.Task: return theme.inkTask;
+                case HintStyle.Alert: return theme.inkAlert;
+                default: return theme.ink;
+            }
         }
 
         Color ColorFor(HintStyle s)

@@ -11,8 +11,8 @@ namespace WizardChess.Player
         Raise,
         /// <summary>퀸 장검: 옆으로 크게 벤다 (오른쪽 → 왼쪽)</summary>
         SlashLeft,
-        /// <summary>비숍 지팡이: 대각선으로 휘두른다 (오른쪽 위 → 왼쪽 아래)</summary>
-        DiagonalDownLeft,
+        /// <summary>비숍 지팡이: 정면을 향해 지팡이 끝으로 원을 크게 그린다 → 빛 구체가 적 주위를 돌다 타격 (사용자 결정 12-10, 기획 #5의 대각선 휘두르기 대신)</summary>
+        Circle,
         /// <summary>나이트 창: 앞으로 곧게 찌른다</summary>
         Thrust,
         /// <summary>룩 활: 오른손으로 겨누고 왼손 그립으로 시위를 당겼다 놓는다</summary>
@@ -29,6 +29,7 @@ namespace WizardChess.Player
     /// <para>속도는 XR Origin 기준(트래킹 공간 = 실제 m/s)으로 재고, 방향은 플레이어가 지금 보는 방향 기준이다.</para>
     /// <para>약하게 휘두르면 Weak(기물이 살짝 흔들리고 약한 진동). 다시 휘두르면 된다.</para>
     /// <para>룩: 왼손 그립을 누른 채 왼손을 오른손에서 충분히(기본 30cm) 떨어뜨렸다가 놓으면 성공. 조준은 보지 않는다.</para>
+    /// <para>비숍: 지팡이 끝이 플레이어 정면을 향한 면에서 원을 한 바퀴 가까이(기본 300°) 크게(반지름 15cm 이상) 돌면 성공. 방향(시계·반시계)은 보지 않는다.</para>
     /// <para>개발용: F4 = 바로 성공, F6을 누르고 있다가 떼면 룩 시위(에디터·시뮬레이터 테스트용).</para>
     /// </remarks>
     public class SwingGestureDetector : MonoBehaviour
@@ -46,6 +47,14 @@ namespace WizardChess.Player
         [SerializeField] float raiseHeadMargin = 0.15f;
         [Range(0.05f, 1f)] [SerializeField] float responsiveness = 0.5f;
 
+        [Header("비숍 원 그리기")]
+        [Tooltip("지팡이 끝이 그린 원의 평균 반지름이 이 값(실제 m) 이상이어야 '크게'")]
+        [SerializeField] float circleMinRadius = 0.15f;
+        [Tooltip("원 둘레를 이만큼(도) 돌면 성공 (한 바퀴 = 360)")]
+        [SerializeField] float circleSweep = 300f;
+        [Tooltip("이 시간(초) 안에 그린 궤적만 본다")]
+        [SerializeField] float circleWindow = 2.5f;
+
         [Header("룩 활")]
         [Tooltip("시위를 이만큼(m, 오른손에서 왼손까지) 당기면 '충분히 당김'")]
         [SerializeField] float bowDrawDistance = 0.3f;
@@ -59,6 +68,12 @@ namespace WizardChess.Player
         bool drawing;
         float drawMax;
         float debugDrawStart;
+
+        // 비숍 원: 지팡이 끝 궤적 (XR Origin 기준 위치, 시각)
+        readonly System.Collections.Generic.List<Vector3> circlePoints = new System.Collections.Generic.List<Vector3>();
+        readonly System.Collections.Generic.List<float> circleTimes = new System.Collections.Generic.List<float>();
+        /// <summary>비숍: 지금까지 돈 각도 (0~1, 성공 기준 대비). 안내·진동용</summary>
+        public float CircleProgress { get; private set; }
 
         /// <summary>오른손 속도 (XR Origin 기준, 실제 m/s)</summary>
         public Vector3 HandVelocity { get; private set; }
@@ -108,13 +123,18 @@ namespace WizardChess.Player
             drawMax = 0f;
             DrawRatio = 0f;
             lastWeakTime = -10f;
+            circlePoints.Clear();
+            circleTimes.Clear();
+            CircleProgress = 0f;
         }
 
         /// <summary>이번 프레임의 판정. 매 프레임 부른다.</summary>
         public GestureState Evaluate(CaptureGesture gesture)
         {
             if (Debug.isDebugBuild && debugSuccess.WasPressedThisFrame()) return GestureState.Success;
-            return gesture == CaptureGesture.BowDraw ? EvaluateBow() : EvaluateSwing(gesture);
+            if (gesture == CaptureGesture.BowDraw) return EvaluateBow();
+            if (gesture == CaptureGesture.Circle) return EvaluateCircle();
+            return EvaluateSwing(gesture);
         }
 
         GestureState EvaluateSwing(CaptureGesture gesture)
@@ -129,7 +149,6 @@ namespace WizardChess.Player
             {
                 case CaptureGesture.Raise: dir = Vector3.up; break;
                 case CaptureGesture.SlashLeft: dir = -r; break;
-                case CaptureGesture.DiagonalDownLeft: dir = (-r + Vector3.down).normalized; break;
                 default: dir = f; break;
             }
 
@@ -150,6 +169,66 @@ namespace WizardChess.Player
 
             if (along >= successSpeed && directionOk) return GestureState.Success;
             return WeakOnce(angle <= directionTolerance + 20f);
+        }
+
+        /// <summary>
+        /// 비숍: 지팡이 끝 궤적을 플레이어 정면에 수직인 면(오른쪽·위)에 펼쳐서, 궤적 가운데를 중심으로 몇 도 돌았는지 잰다.
+        /// 크게(평균 반지름) 돌고, 가운데로 찌그러지지 않았으면(최소 반지름) 성공.
+        /// </summary>
+        GestureState EvaluateCircle()
+        {
+            Transform root = boarding.OriginRoot, head = boarding.Head;
+            Transform tip = boarding.CurrentWeaponInfo.Tip != null ? boarding.CurrentWeaponInfo.Tip : boarding.WeaponHand;
+            if (root == null || head == null || tip == null) return GestureState.None;
+
+            float now = Time.time;
+            circlePoints.Add(root.InverseTransformPoint(tip.position));
+            circleTimes.Add(now);
+            while (circleTimes.Count > 0 && now - circleTimes[0] > circleWindow) { circleTimes.RemoveAt(0); circlePoints.RemoveAt(0); }
+            if (circlePoints.Count < 12) return GestureState.None;
+
+            Vector3 f = Flat(root.InverseTransformDirection(head.forward));
+            Vector3 right = Vector3.Cross(Vector3.up, f);
+            // 정면 면 위 2D 좌표와 가운데
+            var pts = new Vector2[circlePoints.Count];
+            Vector2 c = Vector2.zero;
+            for (int i = 0; i < pts.Length; i++) { pts[i] = new Vector2(Vector3.Dot(circlePoints[i], right), circlePoints[i].y); c += pts[i]; }
+            c /= pts.Length;
+
+            float sweep = 0f, rSum = 0f, rMin = float.MaxValue;
+            float prev = Mathf.Atan2(pts[0].y - c.y, pts[0].x - c.x);
+            for (int i = 0; i < pts.Length; i++)
+            {
+                Vector2 d = pts[i] - c;
+                float r = d.magnitude;
+                rSum += r; rMin = Mathf.Min(rMin, r);
+                float a = Mathf.Atan2(d.y, d.x);
+                sweep += Mathf.DeltaAngle(prev * Mathf.Rad2Deg, a * Mathf.Rad2Deg);
+                prev = a;
+            }
+            float rMean = rSum / pts.Length;
+            float turned = Mathf.Abs(sweep);
+            bool round = rMin > rMean * 0.3f;   // 직선 왕복이면 가운데를 지나가 최소 반지름이 0에 가깝다
+            CircleProgress = round ? Mathf.Clamp01(turned / circleSweep) * Mathf.Clamp01(rMean / circleMinRadius) : 0f;
+            PeakSpeed = Mathf.Max(PeakSpeed, rMean);
+
+            if (turned >= circleSweep && round)
+            {
+                if (rMean >= circleMinRadius)
+                {
+                    circlePoints.Clear();
+                    circleTimes.Clear();
+                    return GestureState.Success;
+                }
+                // 원은 그렸는데 작다: 약하게 (다시 크게 그리면 된다)
+                if (rMean >= circleMinRadius * 0.5f && WeakOnce(true) == GestureState.Weak)
+                {
+                    circlePoints.Clear();
+                    circleTimes.Clear();
+                    return GestureState.Weak;
+                }
+            }
+            return GestureState.None;
         }
 
         GestureState EvaluateBow()
@@ -209,7 +288,7 @@ namespace WizardChess.Player
                 case PieceType.King: return CaptureGesture.Raise;
                 case PieceType.Queen: return CaptureGesture.SlashLeft;
                 case PieceType.Rook: return CaptureGesture.BowDraw;
-                case PieceType.Bishop: return CaptureGesture.DiagonalDownLeft;
+                case PieceType.Bishop: return CaptureGesture.Circle;
                 default: return CaptureGesture.Thrust;
             }
         }
@@ -222,7 +301,7 @@ namespace WizardChess.Player
                 case CaptureGesture.Raise: return "셉터를 아래에서 머리 위로 높이 들어 올리세요";
                 case CaptureGesture.SlashLeft: return "장검을 오른쪽에서 왼쪽으로 크게 베세요";
                 case CaptureGesture.BowDraw: return "왼손 그립으로 시위를 당겼다 놓으세요";
-                case CaptureGesture.DiagonalDownLeft: return "지팡이를 오른쪽 위에서 왼쪽 아래로 휘두르세요";
+                case CaptureGesture.Circle: return "지팡이로 정면에 원을 크게 그리세요";
                 default: return "창을 앞으로 곧게 찌르세요";
             }
         }
