@@ -58,6 +58,10 @@ namespace WizardChess
         private readonly PositionHistory history = new PositionHistory();
         private Board historyBoard;
 
+        // 대국 저장용 기록 (기획 #7): 처음 배치와 지금까지 둔 수. 이어하기는 처음 배치에서 이 수들을 다시 두어 판을 만든다.
+        private string startFen;
+        private readonly List<Move> playedMoves = new List<Move>();
+
         // 수를 보드에 반영하기 전에 끝나기를 기다릴 연출 목록 (RunPresenters에서 실행)
         private readonly List<IMovePresenter> presenters = new List<IMovePresenter>();
 
@@ -119,6 +123,54 @@ namespace WizardChess
         /// <summary>현재 보드의 복사본. 수정해도 게임에는 영향이 없다.</summary>
         public Board GetBoardSnapshot() => board.Clone();
 
+        // ───────────────────────── 저장·튜토리얼용 ─────────────────────────
+
+        /// <summary>
+        /// 이 판의 처음 배치(FEN)와 지금까지 둔 수(UCI). 대국 저장(기획 #7)에 쓴다.
+        /// 개발자 도구가 보드를 통째로 바꾼 판이면 지금 배치를 처음 배치로 본다.
+        /// </summary>
+        public void GetRecord(out string firstFen, out List<string> movesUci)
+        {
+            movesUci = new List<string>();
+            if (historyBoard != board || string.IsNullOrEmpty(startFen))
+            {
+                firstFen = board.ToFen();
+                return;
+            }
+            firstFen = startFen;
+            foreach (var m in playedMoves) movesUci.Add(m.ToUci());
+        }
+
+        /// <summary>지금까지 둔 수 (이 판의 처음 배치부터). 마지막 수 문장 등에 쓴다.</summary>
+        public IReadOnlyList<Move> PlayedMoves => playedMoves;
+
+        /// <summary>마지막 수를 두기 전의 보드 (수 문장을 만들 때 기물 종류·잡기 여부를 보려고). 둔 수가 없으면 null.</summary>
+        public Board GetBoardBeforeLastMove()
+        {
+            if (playedMoves.Count == 0 || string.IsNullOrEmpty(startFen)) return null;
+            Board b = Board.FromFen(startFen);
+            for (int i = 0; i < playedMoves.Count - 1; i++) b.MakeMove(playedMoves[i]);
+            return b;
+        }
+
+        /// <summary>상대 차례에 수를 고르는 AI. 튜토리얼은 대본대로 두는 AI로 바꾼다 (기획 #7).</summary>
+        public ChessAIBase AI
+        {
+            get => ai;
+            set
+            {
+                if (ai == value) return;
+                if (ai != null) ai.CancelSearch();
+                ai = value;
+            }
+        }
+
+        /// <summary>
+        /// 플레이어의 수를 더 거를 조건 (튜토리얼: 그 단계에서 둘 수만). null이면 합법수는 모두 받는다.
+        /// false를 돌려주면 TrySubmitPlayerMove가 거부한다.
+        /// </summary>
+        public Func<Move, bool> PlayerMoveFilter { get; set; }
+
         // ───────────────────────── 초기화 ─────────────────────────
 
         private void Awake()
@@ -150,23 +202,52 @@ namespace WizardChess
         /// <param name="color">플레이어 진영</param>
         /// <param name="fen">시작 배치. 비우면 표준 배치. 이어하기는 저장해 둔 ToFen() 값을 넘긴다.</param>
         /// <returns>FEN이 잘못돼 시작하지 못하면 false (진행 중이던 판은 그대로 둔다)</returns>
-        public bool StartNewGame(PieceColor color, string fen = null)
+        public bool StartNewGame(PieceColor color, string fen = null) => StartGame(color, fen, null);
+
+        /// <summary>
+        /// 저장된 대국을 이어서 시작한다 (기획 #7). 처음 배치에서 둔 수를 차례로 다시 두어 판을 만들므로,
+        /// 3회 반복 판정과 수 번호가 저장 전과 똑같이 이어진다.
+        /// </summary>
+        /// <param name="color">플레이어 진영</param>
+        /// <param name="firstFen">처음 배치 (비우면 표준 배치)</param>
+        /// <param name="movesUci">지금까지 둔 수 (UCI)</param>
+        /// <returns>배치나 수가 잘못돼 시작하지 못하면 false (진행 중이던 판은 그대로 둔다)</returns>
+        public bool ResumeGame(PieceColor color, string firstFen, IList<string> movesUci) => StartGame(color, firstFen, movesUci);
+
+        private bool StartGame(PieceColor color, string fen, IList<string> movesUci)
         {
-            Board next;
+            Board first;
             try
             {
-                next = string.IsNullOrWhiteSpace(fen) ? Board.CreateStandard() : Board.FromFen(fen);
+                first = string.IsNullOrWhiteSpace(fen) ? Board.CreateStandard() : Board.FromFen(fen);
             }
             catch (Exception e)
             {
                 Debug.LogError("[WizardChess] 잘못된 FEN이라 새 판을 시작하지 못했습니다: " + fen + "\n" + e.Message);
                 return false;
             }
-            string invalid = next.Validate();
+            string invalid = first.Validate();
             if (invalid != null)
             {
                 Debug.LogError("[WizardChess] 둘 수 없는 배치라 새 판을 시작하지 못했습니다: " + invalid + "\n" + fen);
                 return false;
+            }
+
+            // 이어하기: 처음 배치에서 둔 수를 다시 둔다. 하나라도 둘 수 없으면 시작하지 않는다
+            Board next = first.Clone();
+            var replay = new List<Move>();
+            if (movesUci != null)
+            {
+                foreach (string uci in movesUci)
+                {
+                    if (!next.TryParseUci(uci, out Move m))
+                    {
+                        Debug.LogError("[WizardChess] 저장된 수를 다시 둘 수 없어 이어하지 못했습니다: " + uci + " (" + replay.Count + "번째)");
+                        return false;
+                    }
+                    next.MakeMove(m);
+                    replay.Add(m);
+                }
             }
 
             // 이전 판의 AI 대기와 연출 코루틴을 모두 멈추고, AI가 하던 탐색도 버린다.
@@ -181,7 +262,20 @@ namespace WizardChess
             gameOver = false;
             result = GameResult.Ongoing;
             endReason = GameEndReason.None;
-            RecordPosition();
+
+            // 저장 기록과 3회 반복 기록: 처음 배치부터 둔 수마다 센다
+            startFen = first.ToFen();
+            playedMoves.Clear();
+            playedMoves.AddRange(replay);
+            history.Clear();
+            historyBoard = board;
+            Board walk = first.Clone();
+            history.Record(walk);
+            foreach (Move m in replay)
+            {
+                walk.MakeMove(m);
+                history.Record(walk);
+            }
 
             StartCoroutine(BeginGame());
             return true;
@@ -265,7 +359,7 @@ namespace WizardChess
         /// <returns>플레이어 차례가 아니거나 합법수가 아니면 false</returns>
         public bool TrySubmitPlayerMove(Move move)
         {
-            if (!IsPlayerTurn) return false;
+            if (!IsPlayerTurn || GamePause.IsPaused) return false;
             foreach (var m in GetLegalMoves())
             {
                 // 합법수 목록에서 출발 칸, 도착 칸, 프로모션 기물이 같은 수를 찾는다.
@@ -273,6 +367,7 @@ namespace WizardChess
                                           && m.ToX == move.ToX && m.ToY == move.ToY
                                           && m.Promotion == move.Promotion)
                 {
+                    if (PlayerMoveFilter != null && !PlayerMoveFilter(m)) return false;
                     StartCoroutine(RunPlayerMove(m));
                     return true;
                 }
@@ -373,7 +468,10 @@ namespace WizardChess
             
             // 여기서 보드가 바뀌고 차례도 상대에게 넘어간다.
             board.MakeMove(move);
+            bool sameRecord = historyBoard == board;
             RecordPosition();
+            if (sameRecord) playedMoves.Add(move);
+            else { startFen = null; playedMoves.Clear(); }   // 보드가 바깥에서 바뀐 판은 처음 배치를 알 수 없다
             if (info.IsPromotion) OnPromotion?.Invoke(move);
             
             // 분리 전과 같은 로그

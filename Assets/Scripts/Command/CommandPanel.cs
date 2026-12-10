@@ -242,7 +242,7 @@ namespace WizardChess.Command
         /// 지금은 패널 입력을 받지 않는다: 캡처 연출 중(기획 #6 "A·B·Y 무시"), 블링크 중(#3 "입력을 받지 않음"),
         /// 탑승 기물을 고르는 중(고르기 전에는 내 턴이 시작되지 않는다, #4).
         /// </summary>
-        bool InputBlocked => CaptureCinematic.IsPlaying
+        bool InputBlocked => CaptureCinematic.IsPlaying || GamePause.IsPaused   // 일시정지 중
                              || WizardChess.Lobby.LobbyMenu.IsShowing || WizardChess.Lobby.LobbyPieces.IsArriving || WizardChess.Lobby.LobbyEnvironment.IsTransitioning   // 대기 공간·기물 내려앉는 중
                              || (boarding != null && (boarding.IsTransitioning || boarding.IsSelecting));
 

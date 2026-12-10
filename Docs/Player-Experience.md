@@ -40,6 +40,7 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | 잡기 동작 | 무기 휘두르기 (룩: **왼손 그립**으로 시위 당겼다 놓기, 비숍: 지팡이로 정면에 **원을 크게** 그리기) | **F4** 즉시 성공, **F6** 누르고 있다 떼기 = 시위 |
 | 폰 공격 건너뛰기 | 오른손 **A** | **F5** |
 | 지휘 패널 열기·닫기 | 왼손 **Y** | **F7** |
+| 일시정지 메뉴 열기·재개 | 왼손 **메뉴** 버튼 | **F10** |
 | 탑승 교체 | 패널에서 아군 기물을 트리거로 **약 1초 길게** 누르기 (파란 원) | 마우스 길게 누르기 |
 | 다른 아군 기물 지휘 | 실제 보드의 아군 기물 클릭 → 패널이 열리며 지정 → 칸 클릭 → 영창 또는 진행 버튼 | 마우스 클릭 |
 
@@ -54,7 +55,7 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | `FloorMarkers` | 바닥 칸 표시(파란 칸·옅은 파란·회색 점·링·검은 테두리·노란·빨간) + 칸 위 글자. 보드의 자식이라 블링크 때 같이 움직임 |
 | `MarkerMeshes` | 바닥 표시용 평면 메시와 반투명 머티리얼 |
 | `BoardingInput` | 탈 기물 고르기 입력: 후보 포인터 올림(진한 파란색, 이름, 약한 진동), 클릭 → `TryBoard` |
-| `WalkMoveInput` | 본인 이동: 점·링·테두리·내 자리 표시, A 확인 판정·피드백, 보드 밖 안내 |
+| `WalkMoveInput` | 본인 이동: 점·링·테두리·내 자리 표시, A 확인 판정·피드백, 보드 밖 → 기권 확인 창 |
 | `NearPieceFader` | 가까운 기물 숨기기(기획은 "흐리게", 반투명 머티리얼 전까지 숨김) |
 | `PlayerHint` | 임시 안내 바: 정면 1.5m, 15° 아래, 느리게 따라오기(30° 넘게 1초 → 0.5초에 미끄러짐). HUD 담당 안내 바로 교체 예정 |
 | `ScreenFader` | 블링크용 화면 가림 |
@@ -70,6 +71,13 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | `MagicOrb` | 비숍 빛 구체: 지팡이 끝 → 잡힐 기물 주위 두 바퀴 → 내리꽂힘 (진영 색, 점광원·꼬리) |
 | `ScrollPanel` · `ScrollBackdrop` · `UiTheme` | UI 공통: 양피지 스크롤 위 잉크 글자 (안내 바, 바닥 글자, 차례 표시). 테마가 없으면 예전 모양 |
 | `BoardGeometry` | 칸 좌표 ↔ 월드·로컬 위치, 칸의 기물 오브젝트 찾기 |
+| `GamePause` | 일시정지 상태(static). 입력 쪽은 `GamePause.IsPaused`면 버튼을 무시 |
+| `PauseMenu` (Lobby) | 일시정지 메뉴: 재개·저장·기권·타이틀로 (튜토리얼: 재개·건너뛰기·타이틀로), 방 어둡게, BGM 줄임, `Time.timeScale = 0` |
+| `ConfirmDialog` · `MenuUi` (UI) | 확인 창(예·아니오, 빨간 테두리) / 메뉴 화면 만들기 도구(양피지 버튼·글자·항상 위에 그리기) |
+| `GameSave` · `GameSaver` (Lobby) | 대국 저장 한 칸(처음 FEN + 둔 수) / 저장 시점(내 턴 시작·직접 저장·나갈 때, 결과 때 삭제) |
+| `TutorialDirector` (Lobby) · `ScriptedAI` (AI) | 튜토리얼 7단계 / 대본대로 두는 상대 |
+
+`LobbyMenu`가 Awake에서 `PauseMenu`·`GameSaver`·`TutorialDirector`를 자기 오브젝트에 붙인다(씬 파일 수정 없음).
 
 ## 사운드 (기획 #9)
 사운드 시스템은 개발 2의 `Assets/Scripts/Audio/`(`Sound`, `SoundIds`, `SoundLibrary`, `GameSounds`, `SkyVoice`)를 쓴다.

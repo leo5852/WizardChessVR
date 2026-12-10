@@ -214,6 +214,7 @@ namespace WizardChess.Player
                     PlayerHaptics.Pulse(true, Mathf.Lerp(PlayerHaptics.Weak, PlayerHaptics.Medium, gesture.CircleProgress), 0.04f);
                 }
 
+                if (GamePause.IsPaused) { yield return null; continue; }   // 일시정지 중에는 휘둘러도(메뉴를 누르려고) 판정하지 않는다
                 GestureState state = gesture != null ? gesture.Evaluate(kind) : GestureState.None;
                 if (state == GestureState.Success) break;
                 if (state == GestureState.Weak && victim != null)
@@ -291,7 +292,7 @@ namespace WizardChess.Player
             }
 
             bool skipped = false;
-            System.Func<bool> skipNow = () => skipped || (skipped = skippable && skip.WasPressedThisFrame());
+            System.Func<bool> skipNow = () => skipped || (skipped = skippable && !GamePause.IsPaused && skip.WasPressedThisFrame());
 
             // ① 잡힐 기물 바로 앞까지 (앙파상은 대각선 칸까지 간 뒤 옆을 공격)
             float sq = geo.SquareSizeWorld;

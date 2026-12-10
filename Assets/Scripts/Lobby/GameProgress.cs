@@ -6,7 +6,7 @@ namespace WizardChess.Lobby
     /// 진행 기록 (기획 #7): 열린 난이도, 튜토리얼을 마쳤는지. 게임 전체에 하나이고 지우지 않는다.
     /// </summary>
     /// <remarks>
-    /// <para>기기에 PlayerPrefs로 저장한다. 대국 저장(이어하기)은 아직 없다.</para>
+    /// <para>기기에 PlayerPrefs로 저장한다. 두던 판(이어하기)은 따로 <see cref="GameSave"/>가 맡는다.</para>
     /// <para>처음에는 초심자만 열려 있고, 한 단계를 이기면 바로 다음 단계가 열린다. 열린 단계는 다시 잠기지 않는다.</para>
     /// <para>발표용 빌드는 초심자·중급·고급이 처음부터 열려 있고, 마스터만 고급을 이겨야 열린다.</para>
     /// </remarks>
@@ -39,8 +39,8 @@ namespace WizardChess.Lobby
             set { PlayerPrefs.SetInt(TutorialKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
-        /// <summary>대국 저장이 있는지. 저장·이어하기는 아직 만들지 않아 늘 false (타이틀의 이어하기는 회색)</summary>
-        public static bool HasSavedGame => false;
+        /// <summary>대국 저장이 있는지 (없으면 타이틀의 이어하기는 회색)</summary>
+        public static bool HasSavedGame => GameSave.HasSave;
 
         /// <summary>
         /// 이긴 판을 기록한다. 바로 다음 단계가 새로 열렸으면 그 단계를 돌려준다.

@@ -186,6 +186,272 @@ LightingSettings:
   m_PVRFilteringAtrousPositionSigmaIndirect: 2
   m_PVRFilteringAtrousPositionSigmaAO: 1
   m_RespectSceneVisibilityWhenBakingGI: 0
+--- !u!1 &338312076
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 338312088}
+  - component: {fileID: 338312087}
+  - component: {fileID: 338312086}
+  - component: {fileID: 338312085}
+  - component: {fileID: 338312084}
+  - component: {fileID: 338312083}
+  - component: {fileID: 338312082}
+  - component: {fileID: 338312081}
+  - component: {fileID: 338312080}
+  - component: {fileID: 338312079}
+  - component: {fileID: 338312078}
+  - component: {fileID: 338312077}
+  m_Layer: 0
+  m_Name: PlayerExperience
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &338312077
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f235448140350540b8c87633a2753ea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.PlayerFootsteps
+  boarding: {fileID: 338312087}
+  stepLength: 0.5
+  jumpThreshold: 0.4
+--- !u!114 &338312078
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 15bb1f750fd0e734683dce7ebddd2c25, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.NearPieceFader
+  boarding: {fileID: 338312087}
+  radiusInSquares: 0.6
+  interval: 0.1
+--- !u!114 &338312079
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de87244de1a6b7f42aed102ba60fffc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.FloorMarkers
+  boardView: {fileID: 1664131318}
+  labelFont: {fileID: 11400000, guid: 78632b2c116b2bc42900fe134326f696, type: 2}
+  boarded: {r: 0.22, g: 0.5, b: 1, a: 0.5}
+  candidate: {r: 0.45, g: 0.75, b: 1, a: 0.3}
+  candidateHover: {r: 0.22, g: 0.5, b: 1, a: 0.6}
+  yellow: {r: 1, g: 0.85, b: 0.2, a: 0.45}
+  gray: {r: 0, g: 0, b: 0, a: 0.3}
+  border: {r: 0, g: 0, b: 0, a: 0.85}
+  check: {r: 0.95, g: 0.15, b: 0.12, a: 0.55}
+--- !u!114 &338312080
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d2ccd80a2c6647438ecaf096935660d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.RoomBoardPlacer
+  boardView: {fileID: 1664131318}
+  xrOrigin: {fileID: 441087507}
+  fitToRoom: 0
+  kingHeight: 1.7
+  fallbackKingPerSquare: 1.6
+  startBehindRanks: 1.2
+  fallbackPlayArea: {x: 2, y: 2}
+  minSquareSize: 0.15
+  maxSquareSize: 0.5
+  insideMargin: 0.05
+  floorLift: 0.003
+  centerMarkerColor: {r: 1, g: 0.82, b: 0.2, a: 0.8}
+--- !u!114 &338312081
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d260f9001d27b004cb38d632f27d2319, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.DevTools.DevBoardTools
+  startFen: 
+  manualAI: 0
+  hotkeys: 1
+  gameFlow: {fileID: 1664131319}
+  boarding: {fileID: 338312087}
+--- !u!114 &338312082
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91a12f355f21b0746af7bc01df015c79, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.CaptureCinematic
+  boarding: {fileID: 338312087}
+  gesture: {fileID: 338312083}
+  commandStandDistance: 0.7
+  minFrontDistance: 0.45
+  standDistanceInSquares: 0.8
+  reemphasizeAfter: 5
+  shatterHold: 1.2
+  moveSecondsShort: 0.8
+  moveSecondsPerSquare: 0.12
+  moveSecondsMax: 1.5
+  knightMoveSeconds: 1
+  stopBeforeInSquares: 0.8
+  readySeconds: 0.2
+  swingSeconds: 0.35
+  afterHitSeconds: 0.5
+  enterSeconds: 0.35
+  lostApproachDistance: 1
+--- !u!114 &338312083
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b78d93d454cc7404b810a45e85bff334, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.SwingGestureDetector
+  boarding: {fileID: 338312087}
+  successSpeed: 1.5
+  weakSpeed: 0.7
+  directionTolerance: 50
+  raiseHeadMargin: 0.15
+  responsiveness: 0.5
+  circleMinRadius: 0.15
+  circleSweep: 300
+  circleWindow: 2.5
+  bowDrawDistance: 0.3
+--- !u!114 &338312084
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bb209b5f916a85f4989330d1e4f7bb33, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.BoardingInput
+  boarding: {fileID: 338312087}
+--- !u!114 &338312085
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 717126ac88217804d8c1300fbe46e87a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.WalkMoveInput
+  boarding: {fileID: 338312087}
+--- !u!114 &338312086
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359e6494960c55742b73f803342bdec7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.PlayerHint
+  font: {fileID: 11400000, guid: 78632b2c116b2bc42900fe134326f696, type: 2}
+  distance: 1.5
+  downAngle: 15
+  followAngle: 30
+  followDelay: 1
+  followDuration: 0.5
+  scrollHeight: 0.085
+  defaultColor: {r: 1, g: 0.96, b: 0.86, a: 1}
+  mutedColor: {r: 0.75, g: 0.75, b: 0.75, a: 1}
+  taskColor: {r: 1, g: 0.84, b: 0.25, a: 1}
+  alertColor: {r: 1, g: 0.45, b: 0.4, a: 1}
+--- !u!114 &338312087
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d283f37af00ae524ebde44e8f8a81d41, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.PlayerBoarding
+  gameFlow: {fileID: 1664131319}
+  boardView: {fileID: 1664131318}
+  inputAdapter: {fileID: 1664131320}
+  xrOrigin: {fileID: 441087507}
+  placer: {fileID: 338312080}
+  markers: {fileID: 338312079}
+  weaponHand: {fileID: 441087508}
+  hint: {fileID: 338312086}
+  fadeOutTime: 0.15
+  darkHoldTime: 0.1
+  fadeInTime: 0.15
+  lostFadeTime: 0.5
+  refitRadius: 0.3
+  weapons:
+    knight: {fileID: 0}
+    bishop: {fileID: 0}
+    rook: {fileID: 0}
+    queen: {fileID: 0}
+    king: {fileID: 0}
+  defaultWeaponMaterial: {fileID: 0}
+--- !u!4 &338312088
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 338312076}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &377645366
 GameObject:
   m_ObjectHideFlags: 0
@@ -317,6 +583,9 @@ MonoBehaviour:
   endOfSpeechSeconds: 1.2
   speechLevel: 0.02
   autoProceedAfterFailures: 3
+  headsetMicKeywords:
+  - Oculus
+  - Quest
 --- !u!1001 &441087506
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -621,7 +890,7 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 6.71}
   m_SizeDelta: {x: 20, y: 5}
   m_Pivot: {x: 0.5, y: 0.5}
---- !u!1 &938165055
+--- !u!1 &941683269
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -629,252 +898,80 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 938165067}
-  - component: {fileID: 938165066}
-  - component: {fileID: 938165065}
-  - component: {fileID: 938165064}
-  - component: {fileID: 938165063}
-  - component: {fileID: 938165062}
-  - component: {fileID: 938165061}
-  - component: {fileID: 938165060}
-  - component: {fileID: 938165059}
-  - component: {fileID: 938165058}
-  - component: {fileID: 938165057}
-  - component: {fileID: 938165056}
+  - component: {fileID: 941683272}
+  - component: {fileID: 941683271}
+  - component: {fileID: 941683270}
+  - component: {fileID: 941683273}
   m_Layer: 0
-  m_Name: PlayerExperience
+  m_Name: Lobby
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &938165056
+--- !u!114 &941683270
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
+  m_GameObject: {fileID: 941683269}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7f235448140350540b8c87633a2753ea, type: 3}
+  m_Script: {fileID: 11500000, guid: 9299ff9bc05fc4699a4251196b310fdf, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.PlayerFootsteps
-  boarding: {fileID: 938165066}
-  stepLength: 0.5
-  jumpThreshold: 0.4
---- !u!114 &938165057
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 15bb1f750fd0e734683dce7ebddd2c25, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.NearPieceFader
-  boarding: {fileID: 938165066}
-  radiusInSquares: 0.6
-  interval: 0.1
---- !u!114 &938165058
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: de87244de1a6b7f42aed102ba60fffc4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.FloorMarkers
-  boardView: {fileID: 1664131318}
-  labelFont: {fileID: 11400000, guid: 78632b2c116b2bc42900fe134326f696, type: 2}
-  boarded: {r: 0.22, g: 0.5, b: 1, a: 0.5}
-  candidate: {r: 0.45, g: 0.75, b: 1, a: 0.3}
-  candidateHover: {r: 0.22, g: 0.5, b: 1, a: 0.6}
-  yellow: {r: 1, g: 0.85, b: 0.2, a: 0.45}
-  gray: {r: 0, g: 0, b: 0, a: 0.3}
-  border: {r: 0, g: 0, b: 0, a: 0.85}
-  check: {r: 0.95, g: 0.15, b: 0.12, a: 0.55}
---- !u!114 &938165059
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1d2ccd80a2c6647438ecaf096935660d, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.RoomBoardPlacer
-  boardView: {fileID: 1664131318}
-  xrOrigin: {fileID: 441087507}
-  fitToRoom: 0
-  kingHeight: 1.7
-  fallbackKingPerSquare: 1.6
-  startBehindRanks: 1.2
-  fallbackPlayArea: {x: 2, y: 2}
-  minSquareSize: 0.15
-  maxSquareSize: 0.5
-  insideMargin: 0.05
-  floorLift: 0.003
-  centerMarkerColor: {r: 1, g: 0.82, b: 0.2, a: 0.8}
---- !u!114 &938165060
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d260f9001d27b004cb38d632f27d2319, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.DevTools.DevBoardTools
-  startFen: 
-  manualAI: 0
-  hotkeys: 1
-  gameFlow: {fileID: 1664131319}
-  boarding: {fileID: 938165066}
---- !u!114 &938165061
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 91a12f355f21b0746af7bc01df015c79, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.CaptureCinematic
-  boarding: {fileID: 938165066}
-  gesture: {fileID: 938165062}
-  commandStandDistance: 0.7
-  minFrontDistance: 0.45
-  standDistanceInSquares: 0.8
-  reemphasizeAfter: 5
-  shatterHold: 1.2
-  moveSecondsShort: 0.8
-  moveSecondsPerSquare: 0.12
-  moveSecondsMax: 1.5
-  knightMoveSeconds: 1
-  stopBeforeInSquares: 0.8
-  readySeconds: 0.2
-  swingSeconds: 0.35
-  afterHitSeconds: 0.5
-  enterSeconds: 0.35
-  lostApproachDistance: 1
---- !u!114 &938165062
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b78d93d454cc7404b810a45e85bff334, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.SwingGestureDetector
-  boarding: {fileID: 938165066}
-  successSpeed: 1.5
-  weakSpeed: 0.7
-  directionTolerance: 50
-  raiseHeadMargin: 0.15
-  responsiveness: 0.5
-  bowDrawDistance: 0.3
---- !u!114 &938165063
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bb209b5f916a85f4989330d1e4f7bb33, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.BoardingInput
-  boarding: {fileID: 938165066}
---- !u!114 &938165064
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 717126ac88217804d8c1300fbe46e87a, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.WalkMoveInput
-  boarding: {fileID: 938165066}
---- !u!114 &938165065
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 359e6494960c55742b73f803342bdec7, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.PlayerHint
-  font: {fileID: 11400000, guid: 78632b2c116b2bc42900fe134326f696, type: 2}
-  distance: 1.5
-  downAngle: 15
-  followAngle: 30
-  followDelay: 1
-  followDuration: 0.5
-  defaultColor: {r: 1, g: 0.96, b: 0.86, a: 1}
-  mutedColor: {r: 0.75, g: 0.75, b: 0.75, a: 1}
-  taskColor: {r: 1, g: 0.84, b: 0.25, a: 1}
-  alertColor: {r: 1, g: 0.45, b: 0.4, a: 1}
---- !u!114 &938165066
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d283f37af00ae524ebde44e8f8a81d41, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Player.PlayerBoarding
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Lobby.LobbyMenu
   gameFlow: {fileID: 1664131319}
   boardView: {fileID: 1664131318}
-  inputAdapter: {fileID: 1664131320}
-  xrOrigin: {fileID: 441087507}
-  placer: {fileID: 938165059}
-  markers: {fileID: 938165058}
-  weaponHand: {fileID: 441087508}
-  hint: {fileID: 938165065}
-  fadeOutTime: 0.15
-  darkHoldTime: 0.1
-  fadeInTime: 0.15
-  lostFadeTime: 0.5
-  refitRadius: 0.3
-  weapons:
-    knight: {fileID: 0}
-    bishop: {fileID: 0}
-    rook: {fileID: 0}
-    queen: {fileID: 0}
-    king: {fileID: 0}
-  defaultWeaponMaterial: {fileID: 0}
---- !u!4 &938165067
+  pieces: {fileID: 941683271}
+  environment: {fileID: 941683273}
+  demoBuild: 0
+  distance: 2
+  metersPerPixel: 0.002
+  belowEye: 0.15
+  logoColor: {r: 1, g: 0.84, b: 0.45, a: 1}
+  logoSprite: {fileID: 21300000, guid: 3ee9366761563444c845afe10f2f36ab, type: 3}
+  logoWidth: 500
+  logoRaise: 60
+  resultDelay: 2.5
+  resultDistance: 1.5
+  lockSize: 90
+  lockAlpha: 0.3
+  logoBob: 14
+  logoBobPeriod: 8
+  borderIdle: {r: 0.36, g: 0.22, b: 0.1, a: 0.9}
+--- !u!114 &941683271
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 941683269}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 91c240f67227f429c90e3deee479a824, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Lobby.LobbyPieces
+  gameFlow: {fileID: 1664131319}
+  boardView: {fileID: 1664131318}
+  floatScale: 0.45
+  radiusRange: {x: 3.5, y: 8}
+  minHeight: 1.2
+  maxHeight: 4
+  headClearance: 1.4
+  speedRange: {x: 0.5, y: 1.1}
+  flutterDegrees: 7
+  bankDegrees: 14
+  arrivalDuration: 1.4
+  arrivalStagger: 0.06
+  approachHeightInSquares: 2.5
+--- !u!4 &941683272
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 938165055}
+  m_GameObject: {fileID: 941683269}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -883,6 +980,35 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &941683273
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 941683269}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 752b71cf742684fb59247a4124eeb726, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Lobby.LobbyEnvironment
+  boardView: {fileID: 1664131318}
+  hall: {fileID: 1289704828}
+  lobbyAmbientScale: 0.18
+  fogStart: 5
+  fogEnd: 32
+  otherLightScale: 0.35
+  rings: 3
+  sinkDepth: 8
+  sinkDuration: 1.1
+  sinkRingDelay: 0.15
+  buildDistance: 12
+  buildDuration: 0.9
+  buildSpread: 1.8
+  buildDelay: 0.35
+  blackoutDuration: 0.5
+  blackoutHold: 0.6
+  lightUpDuration: 3.5
 --- !u!1 &1249617917
 GameObject:
   m_ObjectHideFlags: 0
@@ -1201,6 +1327,10 @@ MonoBehaviour:
   macEnginePath: Engines/macOS/stockfish-macos-universal
   searchDepth: 8
   skillLevel: 5
+  weakMoveChance: 0
+  greedyWeakMove: 1
+  limitElo: 0
+  moveTimeMs: 0
 --- !u!114 &1664131318
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1259,9 +1389,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WizardChess.GameFlow
   playerColor: 0
-  startGameOnPlay: 1
+  startGameOnPlay: 0
   ai: {fileID: 1664131317}
   aiThinkDelay: 0.3
+  minAiThinkTime: 1.5
   debugFen: 8/8/4k3/8/8/3K4/8/6N1 w - - 0 1
   debugMoveUci: e2e4
 --- !u!114 &1664131320
@@ -1313,6 +1444,56 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WizardChess.Environment.BoardTopLight
   boardView: {fileID: 0}
+--- !u!1 &1730000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1730000002}
+  - component: {fileID: 1730000003}
+  m_Layer: 0
+  m_Name: AiThinkingCircle
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1730000002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1730000001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1730000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1730000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1a56e4818ba2463e8d5cdceacb77664, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WizardChess.AI.AiThinkingCircle
+  heightAboveKing: 0.3
+  diameterInSquares: 2.3
+  secondsPerTurn: 8
+  fadeTime: 0.25
+  intensity: 1
+  pulse: 0.25
 --- !u!1 &2092139007
 GameObject:
   m_ObjectHideFlags: 0
@@ -1414,4 +1595,6 @@ SceneRoots:
   - {fileID: 914358538}
   - {fileID: 377645369}
   - {fileID: 1289704829}
-  - {fileID: 938165067}
+  - {fileID: 941683272}
+  - {fileID: 1730000002}
+  - {fileID: 338312088}

@@ -31,6 +31,13 @@ public class CaptureCinematic : MonoBehaviour, IMovePresenter {
 ## GameFlow 읽기 API
 `PlayerColor`, `SideToMove`, `IsBusy`, `IsGameOver`, `Result`, `IsPlayerTurn`, `GetPiece(x,y)`, `IsInCheck(color)`, `ToFen()`, `GetBoardSnapshot()`(복사본), `GetLegalMoves()`, `GetLegalMovesFrom(x,y)`
 
+## 저장·튜토리얼용 (12-11, 개발 1 추가)
+- `ResumeGame(color, firstFen, movesUci)`: 저장된 대국 이어하기. 처음 배치에서 둔 수를 다시 두어 3회 반복 기록·수 번호까지 복원. `StartNewGame`과 같은 흐름(OnGameStarted → 시작 대기 → 첫 턴)
+- `GetRecord(out firstFen, out movesUci)`, `PlayedMoves`, `GetBoardBeforeLastMove()`: 저장할 기록, 마지막 수 문장 만들기
+- `AI` (get/set): 상대 AI 바꾸기 (튜토리얼은 `ScriptedAI`)
+- `PlayerMoveFilter` (`Func<Move,bool>`): 플레이어 수를 더 거를 조건(튜토리얼). false면 `TrySubmitPlayerMove`가 거부
+- 일시정지 중(`GamePause.IsPaused`)에는 `TrySubmitPlayerMove`가 false
+
 ## 수 두기
 - `GameFlow.TrySubmitPlayerMove(Move)` → 합법수이고 내 차례면 true. from/to/promotion만 비교하므로 직접 만든 Move도 된다(걷기 이동, 음성).
 - 클릭 방식 입력은 `BoardInputAdapter`:

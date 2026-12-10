@@ -118,6 +118,25 @@ namespace WizardChess.UI
             SetLayout(this.height, Mathf.Clamp(preferred + 0.01f, minWidth, maxWidth));
         }
 
+        /// <summary>
+        /// 여러 줄 글자 ('\n'으로 나눔). 글자 크기는 한 줄 높이(스크롤 글자 영역 ÷ 줄 수)에 맞추고, 폭은 가장 긴 줄에 맞춘다.
+        /// </summary>
+        public void SetText(string message, float height, float minWidth, float maxWidth, int lines)
+        {
+            if (lines <= 1) { SetText(message, height, minWidth, maxWidth); return; }
+            this.height = Mathf.Max(0.01f, height);
+            Text.enableAutoSizing = false;
+            Text.fontSize = FontSizeFor(Text.font, this.height * TextHeightRatio * 0.85f / lines);
+            Text.text = message;
+            float preferred = Text.GetPreferredValues(message, 100f, 100f).x;
+            if (preferred > maxWidth)
+            {
+                Text.fontSize *= maxWidth / preferred;
+                preferred = maxWidth;
+            }
+            SetLayout(this.height, Mathf.Clamp(preferred + 0.01f, minWidth, maxWidth));
+        }
+
         /// <summary>잉크 색</summary>
         public Color Ink
         {

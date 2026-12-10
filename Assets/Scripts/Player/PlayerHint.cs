@@ -66,7 +66,11 @@ namespace WizardChess.Player
             {
                 // 스크롤 높이 약 8.5cm (1.5m에서 글자 한 줄 약 4cm), 폭은 글자 길이에 맞춰 25cm~1.2m
                 bool changed = text.text != message;
-                scroll.SetText(message, scrollHeight, 0.25f, 1.2f);
+                // 여러 줄이면 스크롤을 줄 수만큼 높인다 (튜토리얼 안내 등)
+                int lines = 1;
+                foreach (char ch in message) if (ch == '\n') lines++;
+                float h = lines == 1 ? scrollHeight : scrollHeight * (0.2f + 0.62f * lines);
+                scroll.SetText(message, h, 0.25f, 1.2f, lines);
                 scroll.Ink = InkFor(style);
                 if (wasHidden || changed) scroll.Unroll(0.25f);   // 펼쳐지며 나타난다
             }
@@ -93,6 +97,12 @@ namespace WizardChess.Player
         }
 
         public bool IsShowing(string message) => root != null && root.gameObject.activeSelf && text.text == message;
+
+        /// <summary>무엇이든 문구가 떠 있는지</summary>
+        public bool IsVisible => root != null && root.gameObject.activeSelf;
+
+        /// <summary>안내 바가 놓인 자리 (튜토리얼의 "다음" 버튼을 그 아래에 둘 때). 아직 안 만들었으면 null</summary>
+        public Transform Anchor => root;
 
         void Update()
         {

@@ -78,6 +78,16 @@ namespace WizardChess.Player
         /// <summary>지금 고를 수 있는 탑승 후보 칸</summary>
         public IReadOnlyList<Vector2Int> Candidates => candidates;
 
+        /// <summary>
+        /// 대국 시작 때 고르지 않고 바로 탈 칸 (튜토리얼: d4의 퀸으로 고정, 기획 #7). null이면 실제 보드에서 고른다.
+        /// </summary>
+        public Vector2Int? ForcedInitialSquare { get; set; }
+
+        /// <summary>
+        /// 탑승 교체를 더 거를 조건 (튜토리얼: 그 단계에서 탈 기물만). 막을 이유 문구를 돌려주면 막는다. null이면 규칙대로.
+        /// </summary>
+        public Func<int, int, string> SwapFilter { get; set; }
+
         /// <summary>OnMoveDecided 시점(연출 전)에 타고 있던 칸. 연출끼리 동시에 돌아서 이 값으로 판단한다.</summary>
         public bool WasBoardedBeforeMove { get; private set; }
         public int PreMoveBoardedX { get; private set; } = -1;
@@ -224,7 +234,7 @@ namespace WizardChess.Player
             Piece p = gameFlow.GetPiece(x, y);
             if (p.IsEmpty || p.Color != gameFlow.PlayerColor) return "내 기물이 아닙니다";
             if (p.Type == PieceType.Pawn) return "폰에는 탈 수 없습니다";
-            return null;
+            return SwapFilter != null ? SwapFilter(x, y) : null;
         }
 
         /// <summary>탑승 교체: 내 턴에 수를 두기 전, 턴당 한 번 (지휘 패널에서 길게 누르기로 부른다).</summary>
@@ -344,6 +354,15 @@ namespace WizardChess.Player
             CloseCommandPanel();   // 탑승 기물을 고르는 동안은 지휘하지 않는다
 
             CurrentSelectReason = reason;
+
+            // 튜토리얼처럼 탈 기물이 정해져 있으면 고르지 않고 바로 탄다
+            if (reason == SelectReason.Initial && ForcedInitialSquare.HasValue && candidates.Contains(ForcedInitialSquare.Value))
+            {
+                Vector2Int f = ForcedInitialSquare.Value;
+                candidates.Clear();
+                StartCoroutine(BoardRoutine(f.x, f.y, false));
+                return;
+            }
 
             if (candidates.Count == 1)
             {

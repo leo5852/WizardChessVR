@@ -246,7 +246,11 @@ namespace WizardChess.Command
             if (current != null || voice.Active) DiscardPress();
         }
 
-        void OnRelistenPressed(InputAction.CallbackContext _) => StartTalking();
+        void OnRelistenPressed(InputAction.CallbackContext _)
+        {
+            if (WizardChess.GamePause.IsPaused) return;   // 일시정지 중에는 버튼을 받지 않는다
+            StartTalking();
+        }
 
         /// <summary>다시 듣기 (왼손 X, 문장 영역 클릭). 듣기가 멈춰 있으면 다시 듣는다</summary>
         public void StartTalking()

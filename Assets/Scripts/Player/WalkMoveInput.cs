@@ -14,7 +14,8 @@ namespace WizardChess.Player
     /// <para>바닥 표시: 갈 수 있는 빈 칸 = 회색 점, 잡을 수 있는 칸 = 회색 링, 지금 서 있는 칸 = 검은 테두리,
     /// 탑승 기물 칸 = 파란 칸(걸어가 있으면 "내 자리").</para>
     /// <para>피드백: 갈 수 있는 칸 → 수 확정(오른손 중 진동). 갈 수 없는 칸 → "갈 수 없는 칸" + 짧게 두 번 진동.
-    /// 보드 밖 → 기권 확인(확인 창은 HUD 담당과 연결 예정, 지금은 안내만).</para>
+    /// 보드 밖 → "보드 밖으로 나왔습니다.\n기권하시겠습니까?" 확인 창(기획 #1·#4). 아니오면 돌아오라는 안내만 남는다.
+    /// 튜토리얼에서는 기권을 묻지 않고 안내만 한다.</para>
     /// </remarks>
     public class WalkMoveInput : MonoBehaviour
     {
@@ -80,20 +81,26 @@ namespace WizardChess.Player
             }
             showing = true;
 
-            // 보드 밖으로 나감 → 기권 확인 (확인 창 연결 전까지는 안내만)
+            // 보드 밖으로 나감 → 기권 확인 창 (기획 #1: 확인 창 → 결과 화면(패배)). 한 번 나갈 때 한 번만 묻는다
             if (!onBoard)
             {
-                if (!offBoardWarned && boarding.Hint != null)
-                    boarding.Hint.Show("보드 밖입니다. 보드 안으로 돌아오세요", 0f, HintStyle.Task);
+                if (!offBoardWarned)
+                {
+                    if (boarding.Hint != null) boarding.Hint.Show("보드 밖입니다. 보드 안으로 돌아오세요", 0f, HintStyle.Task);
+                    if (!WizardChess.Lobby.TutorialDirector.IsRunning && !GamePause.IsPaused)
+                        WizardChess.UI.ConfirmDialog.Show("보드 밖으로 나왔습니다. 기권하시겠습니까?", "기권", "돌아가기", true,
+                            () => { if (flow.IsGameStarted && !flow.IsGameOver) flow.Resign(); });
+                }
                 offBoardWarned = true;
             }
             else if (offBoardWarned)
             {
                 offBoardWarned = false;
                 if (boarding.Hint != null) boarding.Hint.Hide();
+                WizardChess.UI.ConfirmDialog.Dismiss();   // 돌아왔으면 묻지 않는다
             }
 
-            if (confirm.WasPressedThisFrame()) Confirm(flow, stand, seat);
+            if (!GamePause.IsPaused && confirm.WasPressedThisFrame()) Confirm(flow, stand, seat);
         }
 
         void Confirm(GameFlow flow, Vector2Int? stand, Vector2Int seat)
@@ -184,6 +191,7 @@ namespace WizardChess.Player
             boarding.Markers.Clear(Stand);
             boarding.Markers.ClearLabel(SeatLabel);
             if (offBoardWarned && boarding.Hint != null) boarding.Hint.Hide();
+            if (offBoardWarned) WizardChess.UI.ConfirmDialog.Dismiss();
             offBoardWarned = false;
         }
     }

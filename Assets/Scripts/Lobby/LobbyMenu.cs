@@ -19,7 +19,10 @@ namespace WizardChess.Lobby
     /// 시작을 누르면 난이도를 AI에 넣고 <see cref="GameFlow.StartNewGame"/>을 부른다. 기물이 내려앉은 뒤 탑승 기물 고르기로 넘어간다.</para>
     /// <para>메뉴는 뜰 때 정면에 놓이고 그 뒤로는 움직이지 않는다(방에 고정). 화면이 바뀔 때는 버튼 묶음만 바뀐다.</para>
     /// <para>GameFlow의 Start Game On Play가 켜져 있거나 개발자 도구가 먼저 판을 시작했으면 대기 공간을 띄우지 않는다.</para>
-    /// <para>아직 없는 것: 결과 화면, 일시정지 메뉴, 대국 저장·이어하기, 튜토리얼. 이어하기·튜토리얼 버튼은 회색으로 둔다.</para>
+    /// <para>이어하기: 대국 저장(<see cref="GameSave"/>)이 있을 때만 누를 수 있다. 저장된 자리로 기물이 내려앉고, 탈 기물을 고른 뒤 내 턴부터 (기획 #7).
+    /// 저장이 있는데 새 게임을 고르면 "저장된 대국이 사라집니다" 확인 창을 띄운다.</para>
+    /// <para>튜토리얼을 마치지 않은 채 새 게임을 고르면 "튜토리얼부터 해 볼까요?"(시작 · 건너뛰기). 대국 설정의 튜토리얼 버튼으로 언제든 다시 한다.</para>
+    /// <para>같은 오브젝트에 일시정지 메뉴(<see cref="PauseMenu"/>), 저장 시점(<see cref="GameSaver"/>), 튜토리얼(<see cref="TutorialDirector"/>)을 붙인다 (씬 파일을 고치지 않게 코드로).</para>
     /// </remarks>
     public class LobbyMenu : MonoBehaviour
     {
@@ -66,6 +69,8 @@ namespace WizardChess.Lobby
         public static bool IsShowing { get; private set; }
         /// <summary>대기 공간에서 시작한 판의 난이도 (해금 기록용)</summary>
         public static Difficulty CurrentDifficulty { get; private set; }
+        /// <summary>씬을 다시 불러온 뒤 타이틀 대신 대국 설정을 이 난이도로 띄운다 (튜토리얼을 마치거나 건너뛸 때)</summary>
+        public static Difficulty? OpenSetupOnLoad { get; set; }
 
         enum Side { White, Black, Random }
 
@@ -93,6 +98,10 @@ namespace WizardChess.Lobby
             if (boardView == null) boardView = FindAnyObjectByType<BoardView>();
             if (pieces == null) pieces = FindAnyObjectByType<LobbyPieces>();
             GameProgress.DemoBuild = demoBuild;
+            // 일시정지 메뉴·저장·튜토리얼 (기획 #1·#4·#7). 씬 파일을 고치지 않도록 여기서 붙인다
+            if (GetComponent<GameSaver>() == null) gameObject.AddComponent<GameSaver>();
+            if (GetComponent<PauseMenu>() == null) gameObject.AddComponent<PauseMenu>();
+            if (GetComponent<TutorialDirector>() == null) gameObject.AddComponent<TutorialDirector>();
         }
 
         void OnEnable()
@@ -145,7 +154,14 @@ namespace WizardChess.Lobby
 
             if (canvas == null) Build();
             PlaceInFront(head);
-            ShowPage(titleGroup);
+            if (OpenSetupOnLoad.HasValue)
+            {
+                // 튜토리얼을 마치거나 건너뛰면 대국 설정으로, 쉬움을 골라 둔다 (기획 #7)
+                chosen = OpenSetupOnLoad.Value;
+                OpenSetupOnLoad = null;
+                ShowPage(setupGroup);
+            }
+            else ShowPage(titleGroup);
             canvas.gameObject.SetActive(true);
         }
 
@@ -187,9 +203,134 @@ namespace WizardChess.Lobby
 
         void OnNewGame()
         {
+            // 대국 저장이 있으면 사라진다고 먼저 묻는다 (기획 #7)
+            if (GameProgress.HasSavedGame)
+            {
+                AskOverLobby("저장된 대국이 사라집니다.\n새 게임을 시작할까요?", "새 게임", "취소", true, () =>
+                {
+                    GameSave.Delete();
+                    continueButton.Interactable = false;
+                    NewGameAfterSave();
+                });
+                return;
+            }
+            NewGameAfterSave();
+        }
+
+        void NewGameAfterSave()
+        {
+            // 튜토리얼을 마치지 않았으면 권한다. 건너뛰면 바로 대국 설정 (기획 #7)
+            if (!GameProgress.TutorialDone)
+            {
+                AskOverLobby("튜토리얼부터 해 볼까요?", "시작", "건너뛰기", false, StartTutorial, () =>
+                {
+                    GameProgress.TutorialDone = true;   // 건너뛰어도 다시 묻지 않는다 (대국 설정의 튜토리얼 버튼으로 언제든)
+                    OpenSetup();
+                });
+                return;
+            }
+            OpenSetup();
+        }
+
+        void OpenSetup()
+        {
             // 진행 기록 기준으로 가장 높은 열린 단계를 골라 둔다
             chosen = GameProgress.HighestUnlocked;
             ShowPage(setupGroup);
+        }
+
+        /// <summary>대기 공간 메뉴 앞에 확인 창을 띄운다. 떠 있는 동안 메뉴 버튼은 누르지 않게 한다</summary>
+        void AskOverLobby(string question, string yes, string no, bool danger, System.Action onYes, System.Action onNo = null)
+        {
+            var page = titleGroup.gameObject.activeSelf ? titleGroup : setupGroup;
+            page.interactable = false;
+            ConfirmDialog.Show(question, yes, no, danger,
+                () => { page.interactable = true; onYes?.Invoke(); },
+                () => { page.interactable = true; onNo?.Invoke(); },
+                canvas.transform);
+        }
+
+        // ───────────────────────── 이어하기 ─────────────────────────
+
+        void OnContinue()
+        {
+            var save = GameSave.Load();
+            if (save == null)
+            {
+                continueButton.Interactable = false;
+                return;
+            }
+            PieceColor color = save.PlayerColor;
+            ConfigureAi(save.Level);
+            CurrentDifficulty = save.Level;
+            startedFromLobby = true;
+            GameSaver.Active = true;
+            GameSaver.CurrentDifficulty = save.Level;
+            LeaveLobby();
+            Debug.Log("[WizardChess 대기 공간] 이어하기: " + DifficultyInfo.Name(save.Level) + ", " + (color == PieceColor.White ? "백" : "흑")
+                      + ", " + save.moves.Count + "수 (" + save.savedAt + " 저장)");
+
+            // 저장된 자리로 기물이 내려앉고, 살아 있는 폰이 아닌 기물 중 하나를 골라 탄 뒤 내 턴부터 (기획 #7)
+            if (!gameFlow.ResumeGame(color, save.startFen, save.moves))
+            {
+                Debug.LogWarning("[WizardChess 대기 공간] 저장된 대국을 이어하지 못해 지웁니다");
+                GameSave.Delete();
+                GameSaver.Active = false;
+                ReturnToTitle();
+                return;
+            }
+            // 상대 턴 연출은 다시 나오지 않는다. 대신 상대의 마지막 수 문장을 안내 바에 보여 준다 (기획 #8)
+            System.Action<PieceColor> once = null;
+            once = side =>
+            {
+                if (side != color) return;
+                gameFlow.OnTurnStart -= once;
+                string line = LastOpponentMoveLine();
+                var hint = FindAnyObjectByType<PlayerBoarding>()?.Hint;
+                if (line != null && hint != null) hint.Show(line, 3f, HintStyle.Default);
+            };
+            gameFlow.OnTurnStart += once;
+        }
+
+        /// <summary>"상대: Knight to F6." 마지막 수가 상대 수가 아니면 null</summary>
+        string LastOpponentMoveLine()
+        {
+            var moves = gameFlow.PlayedMoves;
+            if (moves.Count == 0) return null;
+            Board before = gameFlow.GetBoardBeforeLastMove();
+            if (before == null || before.SideToMove == gameFlow.PlayerColor) return null;
+            return "상대: " + WizardChess.Command.VoiceLines.Full(before, moves[moves.Count - 1]);
+        }
+
+        // ───────────────────────── 튜토리얼 ─────────────────────────
+
+        void StartTutorial()
+        {
+            var tutorial = GetComponent<TutorialDirector>();
+            if (tutorial == null) return;
+            startedFromLobby = false;   // 해금·결과 화면에 세지 않는다
+            GameSaver.Active = false;
+            LeaveLobby();
+            tutorial.Begin();
+        }
+
+        void ConfigureAi(Difficulty d)
+        {
+            var ai = gameFlow.GetComponent<StockfishAI>();
+            if (ai == null) ai = FindAnyObjectByType<StockfishAI>();
+            if (ai != null) ai.Configure(DifficultyInfo.Strength(d));
+            else Debug.LogWarning("[WizardChess 대기 공간] StockfishAI가 없어 난이도를 적용하지 못했습니다 (무작위 AI로 둡니다)");
+        }
+
+        /// <summary>메뉴를 닫고 대국 공간으로: 가짜 판이 꺼지고 던전이 지어진다</summary>
+        void LeaveLobby()
+        {
+            ConfirmDialog.Dismiss();
+            canvas.gameObject.SetActive(false);
+            IsShowing = false;
+            StartCoroutine(ShowStatusAfterTransition());   // 홀이 다 지어진 뒤에 차례 배너 (기둥·천장 자리 맞추기도 그때)
+            UnlockMovement();   // 대국에서는 원래대로 (탑승 씬은 PlayerBoarding이 다시 잠근다)
+            if (environment != null) environment.ExitLobby();
         }
 
         void OnQuit()
@@ -221,21 +362,18 @@ namespace WizardChess.Lobby
                              : chosenSide == Side.Black ? PieceColor.Black
                              : (Random.value < 0.5f ? PieceColor.White : PieceColor.Black);
 
-            var ai = gameFlow.GetComponent<StockfishAI>();
-            if (ai == null) ai = FindAnyObjectByType<StockfishAI>();
-            if (ai != null) ai.Configure(DifficultyInfo.Strength(chosen));
-            else Debug.LogWarning("[WizardChess 대기 공간] StockfishAI가 없어 난이도를 적용하지 못했습니다 (무작위 AI로 둡니다)");
+            ConfigureAi(chosen);
 
             CurrentDifficulty = chosen;
             startedFromLobby = true;
-            canvas.gameObject.SetActive(false);
-            IsShowing = false;
-            StartCoroutine(ShowStatusAfterTransition());   // 홀이 다 지어진 뒤에 차례 배너 (기둥·천장 자리 맞추기도 그때)
+            // 새 게임을 시작하면 대국 저장은 지워지고, 이 판을 내 턴마다 새로 저장한다 (기획 #7)
+            GameSave.Delete();
+            GameSaver.Active = true;
+            GameSaver.CurrentDifficulty = chosen;
             Debug.Log("[WizardChess 대기 공간] 대국 시작: " + DifficultyInfo.Name(chosen) + ", " + (color == PieceColor.White ? "백" : "흑")
                       + (chosenSide == Side.Random ? " (랜덤)" : ""));
 
-            UnlockMovement();   // 대국에서는 원래대로 (탑승 씬은 PlayerBoarding이 다시 잠근다)
-            if (environment != null) environment.ExitLobby();   // 가짜 판이 꺼지고 던전이 지어진다
+            LeaveLobby();
             if (!gameFlow.StartNewGame(color)) return;
             // 진영이 랜덤이면 정해진 진영을 알린다 (기획 #4)
             if (chosenSide == Side.Random)
@@ -285,6 +423,7 @@ namespace WizardChess.Lobby
 
         void HandleGameOver(GameResult result)
         {
+            if (TutorialDirector.IsRunning) return;   // 튜토리얼은 결과 화면 없이 대국 설정으로 (TutorialDirector)
             bool won = (result == GameResult.WhiteWins && gameFlow.PlayerColor == PieceColor.White)
                     || (result == GameResult.BlackWins && gameFlow.PlayerColor == PieceColor.Black);
             bool draw = result == GameResult.Draw;
@@ -425,7 +564,7 @@ namespace WizardChess.Lobby
                 cardNames[i].canvasRenderer.SetAlpha(open ? 1f : LockedNameAlpha);
             }
             for (int i = 0; i < sides.Length; i++) sides[i].Selected = (Side)i == chosenSide;
-            tutorialButton.Interactable = false;   // 튜토리얼은 아직 없다
+            tutorialButton.Interactable = true;   // 튜토리얼은 언제든 다시 할 수 있다 (기획 #7)
         }
 
         // ───────────────────────── UI 만들기 ─────────────────────────
@@ -516,7 +655,7 @@ namespace WizardChess.Lobby
                 r.offsetMin = r.offsetMax = Vector2.zero;
                 logoFloat = holder;
                 NewMenuButton("NewGame", page, "새 게임", 0f, 250f, 380f, 84f, OnNewGame);
-                continueButton = NewMenuButton("Continue", page, "이어하기", 0f, 354f, 380f, 84f, () => { });
+                continueButton = NewMenuButton("Continue", page, "이어하기", 0f, 354f, 380f, 84f, OnContinue);
                 NewMenuButton("Quit", page, "종료", 0f, 458f, 380f, 84f, OnQuit);
                 return;
             }
@@ -530,7 +669,7 @@ namespace WizardChess.Lobby
 
 
             NewMenuButton("NewGame", page, "새 게임", 0f, 250f, 380f, 84f, OnNewGame);
-            continueButton = NewMenuButton("Continue", page, "이어하기", 0f, 354f, 380f, 84f, () => { });
+            continueButton = NewMenuButton("Continue", page, "이어하기", 0f, 354f, 380f, 84f, OnContinue);
             NewMenuButton("Quit", page, "종료", 0f, 458f, 380f, 84f, OnQuit);
         }
 
@@ -599,7 +738,7 @@ namespace WizardChess.Lobby
             }
 
             startButton = NewMenuButton("Start", page, "시작", 0f, 486f, 360f, 92f, OnStart);
-            tutorialButton = NewMenuButton("Tutorial", page, "튜토리얼", 300f, 494f, 200f, 76f, () => { });
+            tutorialButton = NewMenuButton("Tutorial", page, "튜토리얼", 300f, 494f, 200f, 76f, StartTutorial);
             NewMenuButton("Back", page, "타이틀로", -300f, 494f, 200f, 76f, () => ShowPage(titleGroup));
         }
 

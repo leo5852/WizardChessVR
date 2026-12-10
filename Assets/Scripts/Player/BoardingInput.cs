@@ -49,7 +49,7 @@ namespace WizardChess.Player
 
         void HandleCellSelected(BoardCell cell)
         {
-            if (boarding == null || !boarding.IsSelecting || cell.Owner != boarding.View) return;
+            if (boarding == null || !boarding.IsSelecting || cell.Owner != boarding.View || GamePause.IsPaused) return;
             boarding.TryBoard(cell.X, cell.Y);
         }
 
