@@ -47,6 +47,11 @@ namespace WizardChess.Lobby
         [SerializeField, Range(150f, 900f)] float logoWidth = 500f;
         [Tooltip("로고를 기본 자리(버튼 바로 위)에서 위로 올리는 거리 (픽셀). Play 중에도 바로 바뀐다")]
         [SerializeField, Range(-100f, 400f)] float logoRaise = 60f;
+        [Header("결과 화면")]
+        [Tooltip("대국이 끝나고 결과 화면이 뜨기까지 (초). 체크메이트 연출을 먼저 보여 준다")]
+        [SerializeField] float resultDelay = 2.5f;
+        [Tooltip("결과 화면을 머리 앞 몇 m에 띄울지. 탑승 중에는 큰 기물 사이라 메뉴보다 가깝게")]
+        [SerializeField] float resultDistance = 1.5f;
         [Header("잠긴 난이도 카드")]
         [Tooltip("자물쇠 아이콘 크기 (픽셀, 카드 높이 190). Play 중에도 바로 바뀐다")]
         [SerializeField, Range(20f, 190f)] float lockSize = 90f;
@@ -68,7 +73,8 @@ namespace WizardChess.Lobby
         const float BigTitle = 96f, ScreenTitle = 40f, ButtonText = 30f, Body = 24f, Small = 18f;
 
         Canvas canvas;
-        CanvasGroup titleGroup, setupGroup;
+        CanvasGroup titleGroup, setupGroup, resultGroup;
+        TMP_Text resultTitle, resultDetail, resultUnlock;
         LobbyButton continueButton, tutorialButton, startButton;
         readonly LobbyButton[] cards = new LobbyButton[DifficultyInfo.Count];
         readonly Image[] cardLocks = new Image[DifficultyInfo.Count];
@@ -143,7 +149,9 @@ namespace WizardChess.Lobby
             canvas.gameObject.SetActive(true);
         }
 
-        void PlaceInFront(Transform head)
+        void PlaceInFront(Transform head) => PlaceInFront(head, distance);
+
+        void PlaceInFront(Transform head, float distance)
         {
             if (head == null) return;
             Vector3 forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
@@ -157,6 +165,7 @@ namespace WizardChess.Lobby
         {
             titleGroup.gameObject.SetActive(page == titleGroup);
             setupGroup.gameObject.SetActive(page == setupGroup);
+            resultGroup.gameObject.SetActive(page == resultGroup);
             if (fade != null) StopCoroutine(fade);
             fade = StartCoroutine(FadeIn(page));
             if (page == titleGroup) continueButton.Interactable = GameProgress.HasSavedGame;
@@ -276,18 +285,119 @@ namespace WizardChess.Lobby
 
         void HandleGameOver(GameResult result)
         {
-            if (!startedFromLobby) return;
             bool won = (result == GameResult.WhiteWins && gameFlow.PlayerColor == PieceColor.White)
                     || (result == GameResult.BlackWins && gameFlow.PlayerColor == PieceColor.Black);
-            if (!won) return;   // 진 판, 기권, 무승부는 해금으로 치지 않는다
+            bool draw = result == GameResult.Draw;
 
-            Difficulty? opened = GameProgress.RecordWin(CurrentDifficulty);
-            string message = opened.HasValue ? WithSubject(DifficultyInfo.Name(opened.Value)) + " 열렸습니다"
-                           : CurrentDifficulty == Difficulty.Master ? "모든 단계를 이겼습니다" : null;
-            Debug.Log("[WizardChess 대기 공간] 승리 기록: " + DifficultyInfo.Name(CurrentDifficulty) + (message != null ? " → " + message : ""));
-            // 결과 화면이 생기기 전까지는 안내 바에 띄운다
-            var hint = FindAnyObjectByType<PlayerBoarding>()?.Hint;
-            if (hint != null && message != null) hint.Show(message, 4f, HintStyle.Task);
+            // 이긴 판만 해금으로 친다 (진 판, 기권, 무승부는 아님)
+            string unlock = null;
+            if (won && startedFromLobby)
+            {
+                Difficulty? opened = GameProgress.RecordWin(CurrentDifficulty);
+                unlock = opened.HasValue ? WithSubject(DifficultyInfo.Name(opened.Value)) + " 열렸습니다"
+                       : CurrentDifficulty == Difficulty.Master ? "모든 단계를 이겼습니다" : null;
+                Debug.Log("[WizardChess 대기 공간] 승리 기록: " + DifficultyInfo.Name(CurrentDifficulty) + (unlock != null ? " → " + unlock : ""));
+            }
+
+            string title = won ? "승리" : draw ? "무승부" : "패배";
+            string detail = BoardView.EndReasonText(gameFlow.EndReason);
+            if (startedFromLobby) detail = DifficultyInfo.Name(CurrentDifficulty) + "  ·  " + detail;
+            if (resultRoutine != null) StopCoroutine(resultRoutine);
+            resultRoutine = StartCoroutine(ShowResult(title, detail, unlock));
+        }
+
+        Coroutine resultRoutine;
+
+        // 결과 화면: 잠깐 판을 보여 준 뒤 머리 앞에 띄운다. "타이틀로"를 누르면 씬을 다시 불러 대기 공간부터
+        IEnumerator ShowResult(string title, string detail, string unlock)
+        {
+            yield return new WaitForSeconds(resultDelay);
+            if (canvas == null) Build();
+            resultTitle.text = title;
+            resultDetail.text = detail;
+            resultUnlock.text = unlock ?? "";
+            IsShowing = true;   // 지휘 패널 입력을 막는다
+            PlaceInFront(Camera.main != null ? Camera.main.transform : null, resultDistance);
+            DrawOnTop(resultGroup.transform);
+            StopPieceRays();
+            ShowPage(resultGroup);
+            canvas.gameObject.SetActive(true);
+            Debug.Log("[WizardChess 대기 공간] 결과 화면: " + title + " (" + detail + ")" + (unlock != null ? " / " + unlock : ""));
+        }
+
+        bool drawnOnTop;
+
+        // 탑승 중에는 큰 기물들 사이에 서 있어 결과 화면이 기물에 가릴 수 있다.
+        // 지휘 패널처럼 깊이 검사를 끈 재질로 바꿔 늘 기물 위에 그린다.
+        void DrawOnTop(Transform root)
+        {
+            if (drawnOnTop) return;
+            drawnOnTop = true;
+            Material image = null;
+            var texts = new System.Collections.Generic.Dictionary<Material, Material>();
+            foreach (var g in root.GetComponentsInChildren<Graphic>(true))
+            {
+                if (g is TMP_Text t)
+                {
+                    var src = t.fontSharedMaterial;
+                    if (src == null) continue;
+                    if (!texts.TryGetValue(src, out var m)) texts[src] = m = AlwaysOnTop(src);
+                    t.fontSharedMaterial = m;
+                }
+                else
+                {
+                    if (image == null) image = AlwaysOnTop(Graphic.defaultGraphicMaterial);
+                    g.material = image;
+                }
+            }
+        }
+
+        static Material AlwaysOnTop(Material source)
+        {
+            var m = new Material(source) { name = source.name + " (Always On Top)" };
+            m.SetInt("unity_GUIZTestMode", (int)UnityEngine.Rendering.CompareFunction.Always);
+            return m;
+        }
+
+        // 대국이 끝나면 기물을 누를 일이 없다. 기물 충돌체가 레이를 먼저 받아 버튼이 안 눌리지 않게 끈다
+        void StopPieceRays()
+        {
+            if (boardView == null) return;
+            foreach (var c in boardView.GetComponentsInChildren<Collider>())
+                if (!c.name.StartsWith("Square_")) c.enabled = false;
+        }
+
+        bool returning;
+
+        /// <summary>타이틀로: 화면을 어둡게 한 뒤 지금 씬을 다시 불러온다. 판·탑승·던전·조명이 모두 처음 상태가 되고 대기 공간이 다시 뜬다</summary>
+        public void ReturnToTitle()
+        {
+            if (returning) return;
+            returning = true;
+            StartCoroutine(ReturnToTitleRoutine());
+        }
+
+        IEnumerator ReturnToTitleRoutine()
+        {
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                var fader = cam.GetComponent<ScreenFader>();
+                if (fader == null) fader = cam.gameObject.AddComponent<ScreenFader>();
+                yield return fader.FadeOut(0.5f);
+            }
+            Debug.Log("[WizardChess 대기 공간] 타이틀로 돌아갑니다 (씬 다시 불러오기)");
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+#if UNITY_EDITOR
+            // 에디터에서는 빌드 목록에 없는 씬(Test_Integration 등)도 그대로 다시 불러온다
+            if (scene.buildIndex < 0)
+            {
+                UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path,
+                    new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+                yield break;
+            }
+#endif
+            UnityEngine.SceneManagement.SceneManager.LoadScene(scene.buildIndex);
         }
 
         /// <summary>받침이 있으면 "이", 없으면 "가" (예: 고급이, 마스터가)</summary>
@@ -377,6 +487,8 @@ namespace WizardChess.Lobby
             setupGroup = NewGroup("Setup", rect);
             BuildTitle((RectTransform)titleGroup.transform);
             BuildSetup((RectTransform)setupGroup.transform);
+            resultGroup = NewGroup("Result", rect);
+            BuildResult((RectTransform)resultGroup.transform);
             go.SetActive(false);
         }
 
@@ -417,6 +529,26 @@ namespace WizardChess.Lobby
             NewMenuButton("NewGame", page, "새 게임", 0f, 250f, 380f, 84f, OnNewGame);
             continueButton = NewMenuButton("Continue", page, "이어하기", 0f, 354f, 380f, 84f, () => { });
             NewMenuButton("Quit", page, "종료", 0f, 458f, 380f, 84f, OnQuit);
+        }
+
+        // 결과: 양피지 위에 승리/패배/무승부, 난이도·끝난 이유, 해금 안내, 타이틀로 버튼
+        void BuildResult(RectTransform page)
+        {
+            const float w = 640f, h = 440f, top = 120f;
+            if (theme != null && theme.scrollSprite != null)
+            {
+                var paper = NewImage("Paper", page, Color.white, theme.scrollSprite);
+                paper.type = Image.Type.Sliced;
+                paper.pixelsPerUnitMultiplier = theme.scrollSprite.rect.height / (h * 1.1f);
+                Place(paper.rectTransform, 0f, top, w, h);
+            }
+            resultTitle = NewText("Title", page, 84f, true, Ink);
+            Place(resultTitle.rectTransform, 0f, top + 50f, w - 120f, 110f);
+            resultDetail = NewText("Detail", page, Body + 4f, false, Ink);
+            Place(resultDetail.rectTransform, 0f, top + 165f, w - 120f, 40f);
+            resultUnlock = NewText("Unlock", page, Body + 2f, true, new Color(0.55f, 0.18f, 0.06f));
+            Place(resultUnlock.rectTransform, 0f, top + 215f, w - 120f, 40f);
+            NewMenuButton("ToTitle", page, "타이틀로", 0f, top + h - 140f, 320f, 84f, ReturnToTitle);
         }
 
         // 대국 설정: 난이도 카드 한 줄, 진영 버튼 세 개, 맨 아래 시작·튜토리얼 (기획 #4)

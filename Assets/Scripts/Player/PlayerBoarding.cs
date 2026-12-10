@@ -131,6 +131,7 @@ namespace WizardChess.Player
             gameFlow.OnGameStarted += HandleGameStarted;
             gameFlow.OnTurnStart += HandleTurnStart;
             gameFlow.OnMoveDecided += HandleMoveDecided;
+            gameFlow.OnGameOver += HandleGameOver;
         }
 
         void OnDisable()
@@ -141,6 +142,7 @@ namespace WizardChess.Player
             gameFlow.OnGameStarted -= HandleGameStarted;
             gameFlow.OnTurnStart -= HandleTurnStart;
             gameFlow.OnMoveDecided -= HandleMoveDecided;
+            gameFlow.OnGameOver -= HandleGameOver;
             RestoreAdapter();
         }
 
@@ -301,6 +303,26 @@ namespace WizardChess.Player
             if (fader != null) fader.ClearImmediate();
             if (hint != null) hint.Hide();
             RestoreAdapter();
+        }
+
+        // ───────────────────────── 대국 끝 ─────────────────────────
+
+        void HandleGameOver(GameResult result)
+        {
+            // 기권하면 BoardView가 기물을 모두 다시 만든다. 그러면 내가 탄 기물도 새로 보이게 되어
+            // 발밑(=내 자리)에 기물이 생겨 몸과 겹친다. 다시 만든 뒤(다음 프레임)에 탄 기물을 다시 숨긴다.
+            if (IsSelecting) EndSelection();
+            if (IsBoarded) StartCoroutine(RehideBoardedPiece());
+        }
+
+        IEnumerator RehideBoardedPiece()
+        {
+            yield return null;
+            if (!IsBoarded) yield break;
+            var now = Geometry.FindPieceObject(BoardedX, BoardedY);
+            if (now == null || now == hiddenPiece) yield break;
+            hiddenPiece = now;
+            BoardGeometry.SetVisible(hiddenPiece, false);
         }
 
         // ───────────────────────── 탑승 기물 고르기 ─────────────────────────

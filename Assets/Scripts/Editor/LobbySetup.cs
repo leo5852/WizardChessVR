@@ -117,8 +117,12 @@ namespace WizardChess.EditorTools
         [MenuItem("WizardChess/타이틀: (Play 중) 초심자·백으로 시작")]
         static void StartEasyWhite() => Object.FindAnyObjectByType<LobbyMenu>()?.DebugStart(Difficulty.Easy, Core.PieceColor.White);
 
+        [MenuItem("WizardChess/타이틀: (Play 중) 타이틀로 누르기")]
+        static void PressReturnToTitle() => Object.FindAnyObjectByType<LobbyMenu>()?.ReturnToTitle();
+
         [MenuItem("WizardChess/타이틀: (Play 중) 새 게임 누르기", true)]
         [MenuItem("WizardChess/타이틀: (Play 중) 초심자·백으로 시작", true)]
+        [MenuItem("WizardChess/타이틀: (Play 중) 타이틀로 누르기", true)]
         static bool IsPlaying() => Application.isPlaying;
 
         [MenuItem("WizardChess/타이틀: 진행 기록 지우기 (초심자만 열림)")]
