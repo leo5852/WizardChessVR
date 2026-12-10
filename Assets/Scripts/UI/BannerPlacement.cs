@@ -23,7 +23,15 @@ namespace WizardChess.UI
         [Tooltip("홀이 지어지기를 기다리는 최대 시간 (초)")]
         public float waitSeconds = 10f;
 
-        IEnumerator Start()
+        bool fitted;
+
+        // Start가 아니라 OnEnable: 대기 공간(타이틀)이 배너를 잠시 끄면 기다리던 코루틴이 죽는다. 다시 켜질 때 이어서 맞춘다
+        void OnEnable()
+        {
+            if (!fitted) StartCoroutine(FitWhenReady());
+        }
+
+        IEnumerator FitWhenReady()
         {
             DungeonHall hall = null;
             for (float t = 0f; t < waitSeconds; t += Time.unscaledDeltaTime)
@@ -35,6 +43,7 @@ namespace WizardChess.UI
             if (hall == null || !hall.IsBuilt) yield break;   // 홀이 없으면(서브모듈 없음 등) 그대로
             yield return null;                                 // 스크롤이 글자 크기에 맞춰진 뒤
             yield return null;
+            fitted = true;
             Fit(hall);
         }
 

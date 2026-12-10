@@ -277,6 +277,8 @@ namespace WizardChess.Player
             // BoardView가 같은 이벤트에서 기물을 다시 만들므로 한 프레임 기다린다
             yield return null;
             if (placer != null) placer.PlaceInRoom(gameFlow.PlayerColor, Head);
+            // 대기 공간에서 시작했으면 떠다니던 기물이 다 내려앉은 뒤에 고른다 (기획 #4 "기물이 다 놓이면 탑승 기물 선택")
+            while (WizardChess.Lobby.LobbyPieces.IsArriving || WizardChess.Lobby.LobbyEnvironment.IsTransitioning) yield return null;
             BeginSelection(SelectReason.Initial, null);
         }
 
