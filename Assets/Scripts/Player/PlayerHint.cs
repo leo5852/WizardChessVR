@@ -22,6 +22,8 @@ namespace WizardChess.Player
     /// <remarks>
     /// <para><b>기획 #4·#10</b>: 머리에 붙은 화면은 쓰지 않는다. 안내 바는 정면 약 1.5m, 눈높이에서 약 15° 아래에 놓이고,
     /// 고개를 크게(약 30° 넘게) 돌려 1초 이상 보거나 걸어서 멀어질 때만 약 0.5초에 걸쳐 앞으로 미끄러져 온다(느리게 따라오기).</para>
+    /// <para>지휘 패널이 열려 있으면 패널(늘 위에 그려짐)이 안내 바를 가리므로, 안내 바는 패널 윗변 바로 위로 옮겨 가 패널을 따라간다.
+    /// 패널을 닫으면 원래 자리(정면 15° 아래)로 미끄러져 돌아온다.</para>
     /// <para>HUD 담당(개발 2)의 안내 바가 생기면 그쪽으로 문구를 넘기도록 바꾼다. 지금은 개발 1 기능 테스트용.</para>
     /// </remarks>
     public class PlayerHint : MonoBehaviour
@@ -55,6 +57,11 @@ namespace WizardChess.Player
         Vector3 slideFrom, slideTo;
         Quaternion slideFromRot, slideToRot;
         float slideT;
+        float currentHeight = 0.085f;        // 지금 스크롤 높이 (m, 여러 줄이면 높다)
+        WizardChess.Command.CommandPanel panel;
+        RectTransform panelRect;
+        float nextPanelSearch;
+        bool abovePanel;                     // 지휘 패널 위에 올라가 있는지
 
         /// <summary>문구를 띄운다. seconds가 0 이하면 Hide를 부를 때까지 계속 보인다.</summary>
         public void Show(string message, float seconds = 2f, HintStyle style = HintStyle.Default)
@@ -70,6 +77,7 @@ namespace WizardChess.Player
                 int lines = 1;
                 foreach (char ch in message) if (ch == '\n') lines++;
                 float h = lines == 1 ? scrollHeight : scrollHeight * (0.2f + 0.62f * lines);
+                currentHeight = h;
                 scroll.SetText(message, h, 0.25f, 1.2f, lines);
                 scroll.Ink = InkFor(style);
                 if (wasHidden || changed) scroll.Unroll(0.25f);   // 펼쳐지며 나타난다
@@ -118,6 +126,29 @@ namespace WizardChess.Player
             var cam = Camera.main;
             if (cam == null) return;
 
+            // 지휘 패널이 열려 있으면 패널 윗변 위에 붙어 따라간다 (패널에 가리지 않게)
+            if (AbovePanel(out Vector3 panelPos, out Quaternion panelRot))
+            {
+                if (!abovePanel)
+                {
+                    abovePanel = true;
+                    BeginSlide(panelPos, panelRot);
+                }
+                if (sliding) { slideTo = panelPos; slideToRot = panelRot; }   // 패널이 움직여도 목표를 따라간다
+                else
+                {
+                    float k = 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime);
+                    root.SetPositionAndRotation(Vector3.Lerp(root.position, panelPos, k), Quaternion.Slerp(root.rotation, panelRot, k));
+                }
+            }
+            else if (abovePanel)
+            {
+                // 패널을 닫음: 원래 자리(정면 아래)로 돌아온다
+                abovePanel = false;
+                ComputeFront(cam.transform, out Vector3 backPos, out Quaternion backRot);
+                BeginSlide(backPos, backRot);
+            }
+
             if (sliding)
             {
                 slideT += Time.deltaTime / followDuration;
@@ -126,6 +157,7 @@ namespace WizardChess.Player
                 if (slideT >= 1f) sliding = false;
                 return;
             }
+            if (abovePanel) return;
 
             ComputeFront(cam.transform, out Vector3 pos, out _);
             Vector3 toHint = root.position - cam.transform.position;
@@ -146,10 +178,60 @@ namespace WizardChess.Player
             sliding = true;
         }
 
+        void BeginSlide(Vector3 to, Quaternion toRot)
+        {
+            slideFrom = root.position;
+            slideFromRot = root.rotation;
+            slideTo = to;
+            slideToRot = toRot;
+            slideT = 0f;
+            sliding = true;
+            offAxisSince = -1f;
+        }
+
+        /// <summary>
+        /// 지휘 패널이 열려 있으면 그 윗변 바로 위 자리. 패널은 깊이 검사 없이 늘 위에 그려지므로, 화면에서 겹치지 않게 패널보다 위에 둔다.
+        /// </summary>
+        bool AbovePanel(out Vector3 pos, out Quaternion rot)
+        {
+            pos = Vector3.zero;
+            rot = Quaternion.identity;
+            if (panel == null)
+            {
+                if (Time.unscaledTime < nextPanelSearch) return false;
+                nextPanelSearch = Time.unscaledTime + 1f;
+                panel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
+                panelRect = null;
+                if (panel == null) return false;
+            }
+            if (!panel.IsOpen) return false;
+            if (panelRect == null) panelRect = panel.transform.Find("CommandPanelCanvas") as RectTransform;
+            var cam = Camera.main;
+            if (panelRect == null || cam == null) return false;
+
+            var corners = new Vector3[4];
+            panelRect.GetWorldCorners(corners);          // 0 왼아래, 1 왼위, 2 오른위, 3 오른아래
+            Vector3 top = (corners[1] + corners[2]) * 0.5f;
+            // 윗변에서 7cm 띄우고 스크롤 높이의 절반만큼 더 올린다. 머리 쪽으로 살짝 당겨 패널 틀과 겹치지 않게
+            pos = top + Vector3.up * (0.07f + currentHeight * 0.5f);
+            Vector3 toHead = cam.transform.position - pos;
+            pos += Vector3.ProjectOnPlane(toHead, Vector3.up).normalized * 0.03f;
+            rot = Quaternion.LookRotation(pos - cam.transform.position, Vector3.up);
+            return true;
+        }
+
         void SnapToFront()
         {
             var cam = Camera.main;
             if (cam == null) return;
+            if (AbovePanel(out Vector3 panelPos, out Quaternion panelRot))
+            {
+                abovePanel = true;
+                root.SetPositionAndRotation(panelPos, panelRot);
+                sliding = false;
+                return;
+            }
+            abovePanel = false;
             ComputeFront(cam.transform, out Vector3 pos, out Quaternion rot);
             root.SetPositionAndRotation(pos, rot);
             sliding = false;
