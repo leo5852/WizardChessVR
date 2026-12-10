@@ -760,10 +760,10 @@ MonoBehaviour:
   standDistanceInSquares: 0.8
   reemphasizeAfter: 5
   shatterHold: 1.2
-  moveSecondsShort: 0.8
-  moveSecondsPerSquare: 0.12
-  moveSecondsMax: 1.5
-  knightMoveSeconds: 1
+  moveSecondsShort: 1.1
+  moveSecondsPerSquare: 0.15
+  moveSecondsMax: 2
+  knightMoveSeconds: 1.3
   stopBeforeInSquares: 0.8
   readySeconds: 0.2
   swingSeconds: 0.35

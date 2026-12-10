@@ -61,18 +61,18 @@ namespace WizardChess
         [Header("기물 (도형/색)")]
         [SerializeField] Color whitePieceColor = new Color(0.95f, 0.93f, 0.88f);
         [SerializeField] Color blackPieceColor = new Color(0.15f, 0.15f, 0.18f);
-        [Tooltip("기물 이동 애니메이션 시간(초). 내 수에 쓴다 (상대 수는 아래 '상대 수 이동')")]
-        [SerializeField] float moveDuration = 0.4f;
+        [Tooltip("내 수의 기물 이동 시간(초). 상대 수는 아래 '상대 수 이동'. (12-11: 이동 소리와 맞게 0.4 → 0.6초, 씬에 남은 예전 moveDuration 값은 쓰지 않는다)")]
+        [SerializeField] float playerMoveSeconds = 0.6f;
 
         [Header("상대 수 이동 (기획 #8 AI 턴 연출)")]
-        [Tooltip("한 칸 가는 시간 (초). 폰·킹 0.8초")]
-        [SerializeField] float opponentMoveShort = 0.8f;
+        [Tooltip("한 칸 가는 시간 (초). 기획 #8 초안은 0.8초, 12-11 플레이 피드백으로 1.1초")]
+        [SerializeField] float opponentMoveShort = 1.1f;
         [Tooltip("한 칸 더 갈 때마다 늘어나는 시간 (초). 룩·비숍·퀸은 멀리 갈수록 조금 길어진다")]
-        [SerializeField] float opponentMovePerSquare = 0.12f;
+        [SerializeField] float opponentMovePerSquare = 0.15f;
         [Tooltip("가장 긴 이동 시간 (초)")]
-        [SerializeField] float opponentMoveMax = 1.5f;
+        [SerializeField] float opponentMoveMax = 2f;
         [Tooltip("나이트 이동 시간 (초). 포물선으로 뛰어넘는다")]
-        [SerializeField] float opponentKnightSeconds = 1f;
+        [SerializeField] float opponentKnightSeconds = 1.3f;
         [Tooltip("나이트가 뛰어넘을 때 가장 높은 곳 (월드 m, 바닥에서). 서 있는 내 머리보다 충분히 높게")]
         [SerializeField] float knightArcHeight = 2.6f;
         [Tooltip("미끄러지는 동안 바닥에서 뜨는 높이 (월드 m). 도착하면 살짝 내려앉는다")]
@@ -509,14 +509,14 @@ namespace WizardChess
         IEnumerator AnimatePiece(GameObject piece, int toX, int toY, MoveInfo info)
         {
             var cell = piece.GetComponent<BoardCell>();
-            PieceMoveStarted?.Invoke(piece, info, moveDuration);
+            PieceMoveStarted?.Invoke(piece, info, playerMoveSeconds);
             Vector3 start = piece.transform.localPosition;
             Vector3 end = SquareCenter(toX, toY) + cell.PlacementOffset;
 
             float t = 0f;
             while (t < 1f)
             {
-                t = Mathf.Min(1f, t + Time.deltaTime / moveDuration);
+                t = Mathf.Min(1f, t + Time.deltaTime / playerMoveSeconds);
                 Vector3 p = Vector3.Lerp(start, end, Mathf.SmoothStep(0f, 1f, t));
                 p.y += Mathf.Sin(t * Mathf.PI) * squareSize * 0.5f;   // 살짝 들어 올렸다 내려놓기
                 piece.transform.localPosition = p;

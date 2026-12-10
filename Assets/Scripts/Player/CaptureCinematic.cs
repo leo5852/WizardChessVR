@@ -40,11 +40,11 @@ namespace WizardChess.Player
 
         [Header("자동 공격: 상대가 잡을 때, 내 폰이 잡을 때 (기획 #8 잡기, #5 폰 자동 공격)")]
         [Tooltip("폰·킹처럼 한 칸 가는 이동 시간 (초)")]
-        [SerializeField] float moveSecondsShort = 0.8f;
+        [SerializeField] float moveSecondsShort = 1.1f;
         [Tooltip("룩·비숍·퀸은 한 칸 더 갈 때마다 이만큼 길어진다 (최대 moveSecondsMax)")]
-        [SerializeField] float moveSecondsPerSquare = 0.12f;
-        [SerializeField] float moveSecondsMax = 1.5f;
-        [SerializeField] float knightMoveSeconds = 1f;
+        [SerializeField] float moveSecondsPerSquare = 0.15f;
+        [SerializeField] float moveSecondsMax = 2f;
+        [SerializeField] float knightMoveSeconds = 1.3f;
         [Tooltip("잡힐 기물 바로 앞: 칸 크기 × 이 값만큼 떨어진 곳에서 멈춰 공격한다")]
         [SerializeField] float stopBeforeInSquares = 0.8f;
         [Tooltip("무기를 공격 자세로 드는 시간 / 휘두르는 시간 (초)")]
