@@ -14,7 +14,7 @@ namespace WizardChess.EditorTools
     /// ChessScene을 복사해 개인 테스트 씬을 만들고, 플레이어 체험 컴포넌트를 붙이고 연결까지 한다.
     /// </summary>
     /// <remarks>
-    /// ChessScene.unity는 개발 2만 수정하기로 했으므로 원본은 건드리지 않는다.
+    /// 테스트 씬 메뉴는 ChessScene 원본을 건드리지 않는다. 빌드 씬에 합치는 것은 따로 "빌드 씬(ChessScene)에 플레이어 기능 붙이기" 메뉴로 한다(12-11 사용자 결정).
     /// 탑승 테스트 씬: 이미 있으면 복사는 건너뛰고, 빠진 컴포넌트와 연결만 채운다(여러 번 눌러도 안전).
     /// 통합 테스트 씬: 개발 2의 지휘 패널 등 ChessScene 최신 내용을 그대로 쓰도록 누를 때마다 ChessScene에서 새로 복사한다.
     /// </remarks>
@@ -78,6 +78,25 @@ namespace WizardChess.EditorTools
 
             var scene = EditorSceneManager.OpenScene(testScene, OpenSceneMode.Single);
 
+            var go = SetupPlayer(true);
+
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Selection.activeGameObject = go;
+
+            Debug.Log("[WizardChess] 테스트 씬 준비 완료: " + testScene
+                      + "\n조작: 대국 시작 후 레이저로 탈 기물(폰 제외) 클릭 → 걸어서 칸에 서서 A(F5)로 확인 · 교체는 개발자 도구 창"
+                      + (Object.FindAnyObjectByType<WizardChess.Command.CommandPanel>() != null ? " · 지휘 패널 왼손 X(F7)" : ""));
+            return go;
+        }
+
+        /// <summary>
+        /// 열려 있는 씬에 플레이어 체험 오브젝트(PlayerExperience)와 컴포넌트를 붙이고 연결한다. 이미 있으면 빠진 것만 채운다.
+        /// 일시정지·저장·튜토리얼(LobbyMenu가 붙임)과 상대 턴 연출(PlayerBoarding이 붙임)은 실행 중에 코드로 붙는다.
+        /// </summary>
+        /// <param name="devTools">개발자 도구(DevBoardTools)도 붙일지. 빌드 씬에는 넣지 않는다</param>
+        static GameObject SetupPlayer(bool devTools)
+        {
             var go = GameObject.Find("PlayerExperience");
             if (go == null) go = new GameObject("PlayerExperience");
 
@@ -87,7 +106,7 @@ namespace WizardChess.EditorTools
             var input = Ensure<BoardingInput>(go);
             var gesture = Ensure<SwingGestureDetector>(go);
             var capture = Ensure<CaptureCinematic>(go);
-            var dev = Ensure<WizardChess.DevTools.DevBoardTools>(go);
+            var dev = devTools ? Ensure<WizardChess.DevTools.DevBoardTools>(go) : null;
             var placer = Ensure<RoomBoardPlacer>(go);
             var markers = Ensure<FloorMarkers>(go);
             var fader = Ensure<NearPieceFader>(go);
@@ -118,20 +137,33 @@ namespace WizardChess.EditorTools
             Set(gesture, "boarding", boarding);
             Set(capture, "boarding", boarding);
             Set(capture, "gesture", gesture);
-            Set(dev, "gameFlow", flow);
-            Set(dev, "boarding", boarding);
-
-            EditorSceneManager.MarkSceneDirty(scene);
-            EditorSceneManager.SaveScene(scene);
-            Selection.activeGameObject = go;
+            if (dev != null)
+            {
+                Set(dev, "gameFlow", flow);
+                Set(dev, "boarding", boarding);
+            }
 
             string missing = (flow == null ? " GameFlow" : "") + (view == null ? " BoardView" : "")
                              + (adapter == null ? " BoardInputAdapter" : "") + (origin == null ? " XROrigin" : "");
-            if (missing.Length > 0) Debug.LogWarning("[WizardChess] 테스트 씬에서 찾지 못한 것:" + missing);
-            Debug.Log("[WizardChess] 테스트 씬 준비 완료: " + testScene
-                      + "\n조작: 대국 시작 후 레이저로 탈 기물(폰 제외) 클릭 → 걸어서 칸에 서서 A(F5)로 확인 · 교체는 개발자 도구 창"
-                      + (Object.FindAnyObjectByType<WizardChess.Command.CommandPanel>() != null ? " · 지휘 패널 왼손 X(F7)" : ""));
+            if (missing.Length > 0) Debug.LogWarning("[WizardChess] 씬에서 찾지 못한 것:" + missing);
             return go;
+        }
+
+        /// <summary>
+        /// 빌드 씬(ChessScene)에 플레이어 체험을 붙인다 (12-11, 사용자 결정: 개발 1이 ChessScene에 직접 합침).
+        /// 통합 테스트 씬과 같은 구성에서 개발자 도구만 뺀다. 여러 번 눌러도 안전하다.
+        /// </summary>
+        [MenuItem("WizardChess/개발1: 빌드 씬(ChessScene)에 플레이어 기능 붙이기")]
+        public static void ApplyToBuildScene()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            EnsureFadeMaterial();
+            var scene = EditorSceneManager.OpenScene(SourceScene, OpenSceneMode.Single);
+            var go = SetupPlayer(false);
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene);
+            Selection.activeGameObject = go;
+            Debug.Log("[WizardChess] 빌드 씬에 플레이어 기능을 붙였습니다: " + SourceScene);
         }
 
         /// <summary>첫 칸에 머티리얼을 넣고 나머지(선택 인자)는 null로 둔 인자 배열</summary>
