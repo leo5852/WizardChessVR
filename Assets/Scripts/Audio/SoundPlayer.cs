@@ -15,7 +15,8 @@ namespace WizardChess.Audio
     {
         // 게임을 끄는 중이면 Instance가 null이다 (OnDisable·OnDestroy에서 불러도 새로 만들지 않게)
         public static void Play(string id) => SoundPlayer.Instance?.Play(id);
-        public static void PlayAt(string id, Vector3 position) => SoundPlayer.Instance?.PlayAt(id, position);
+        /// <summary>월드 위치에서 3D로 재생한다. 재생한 소스를 돌려준다 (따라 움직이거나 중간에 끊을 때). 2D·없는 소리면 null</summary>
+        public static AudioSource PlayAt(string id, Vector3 position) => SoundPlayer.Instance?.PlayAt(id, position);
         public static void PlayBgm(string id) => SoundPlayer.Instance?.PlayBgm(id);
         public static void StopBgm() => SoundPlayer.Instance?.PlayBgm(null);
         /// <summary>BGM을 작게 한다. 이유(reason)마다 따로 켜고 끈다 (예: 영창 듣는 중, 하늘 음성 말하는 중)</summary>
@@ -146,18 +147,19 @@ namespace WizardChess.Audio
             sfx2D.PlayOneShot(e.clip, e.volume * sfxVolume);
         }
 
-        /// <summary>월드 위치에서 3D로 재생한다. 2D 소리면 위치를 무시한다</summary>
-        public void PlayAt(string id, Vector3 position)
+        /// <summary>월드 위치에서 3D로 재생한다. 2D 소리면 위치를 무시한다. 3D로 재생했으면 그 소스를 돌려준다</summary>
+        public AudioSource PlayAt(string id, Vector3 position)
         {
             SoundLibrary.Entry e = Get(id);
-            if (e == null) return;
-            if (!e.spatial) { sfx2D.PlayOneShot(e.clip, e.volume * sfxVolume); return; }
+            if (e == null) return null;
+            if (!e.spatial) { sfx2D.PlayOneShot(e.clip, e.volume * sfxVolume); return null; }
             AudioSource source = spatialPool[spatialNext];
             spatialNext = (spatialNext + 1) % spatialPool.Count;
             source.transform.position = position;
             source.clip = e.clip;
             source.volume = e.volume * sfxVolume;
             source.Play();
+            return source;
         }
 
         /// <summary>BGM을 바꾼다. 같은 곡이면 그대로, null이면 멈춘다. 앞 곡과 겹쳐서 넘어간다</summary>

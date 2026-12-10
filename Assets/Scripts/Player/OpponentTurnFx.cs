@@ -12,7 +12,9 @@ namespace WizardChess.Player
     /// </summary>
     /// <remarks>
     /// <para><b>생각</b>: 안내 바 "상대 차례" 뒤에 점 세 개가 차례로 깜빡인다 (상대 킹 위 마법진은 AiThinkingCircle).</para>
-    /// <para><b>이동</b>: 기물 모양은 BoardView가 미끄러지게 움직인다. 도착하면 착지 소리(CH-01, 그 칸에서)와 바닥에 작은 파동.
+    /// <para><b>이동</b>: 기물 모양은 BoardView가 미끄러지게 움직인다. 움직이기 시작할 때 이동 소리(CH-01, 끌리는 소리)를 그 기물에서 내고
+    /// 기물을 따라가다가, 내려앉는 순간 짧게 줄여 끊는다(원본이 7초라 그대로 두면 한참 늦게 끝난다). 내 수도 같다. 잡는 수는 잡기 연출 소리가 대신한다.
+    /// 상대 기물이 도착하면 바닥에 작은 파동, 상대 캐슬링은 킹이 닿을 때 CH-04.
     /// 움직이는 기물이 시야 밖이면 시야 가장자리에 그쪽을 가리키는 작은 화살표 — 고개를 돌리게 할 뿐, 시점을 돌리지 않는다.</para>
     /// <para><b>마무리</b>: 떠난 칸과 도착한 칸이 노란색이 되어 다음 상대 수까지 남는다. 안내 바에 "상대: Bishop to C5." 약 2초.
     /// 수가 끝났을 때 킹이 체크면 그 킹 칸이 빨갛다 (다음 수가 정해지면 지운다). 경고음은 하늘 음성(SkyVoice)이 낸다.</para>
@@ -41,6 +43,14 @@ namespace WizardChess.Player
         Coroutine thinking, tracking;
         Transform arrow;
         Material rippleMaterial;
+        // 지금 나는 이동 소리 (한 수의 기물은 차례로 움직이므로 하나면 된다)
+        AudioSource slideSource;
+        AudioClip slideClip;
+        Transform slidePiece;
+        [Tooltip("이동 소리 앞쪽의 무음을 건너뛰는 시간 (초)")]
+        [SerializeField] float slideSkipLead = 0.12f;
+        [Tooltip("기물이 내려앉을 때 이동 소리를 줄여 끄는 시간 (초)")]
+        [SerializeField] float slideFadeOut = 0.15f;
 
         void Awake()
         {
@@ -59,7 +69,11 @@ namespace WizardChess.Player
                 flow.OnBoardChanged += HandleBoardChanged;
                 flow.OnGameOver += HandleGameOver;
             }
-            if (view != null) view.PieceLanded += HandlePieceLanded;
+            if (view != null)
+            {
+                view.PieceLanded += HandlePieceLanded;
+                view.PieceMoveStarted += HandlePieceMoveStarted;
+            }
         }
 
         void OnDisable()
@@ -72,8 +86,13 @@ namespace WizardChess.Player
                 flow.OnBoardChanged -= HandleBoardChanged;
                 flow.OnGameOver -= HandleGameOver;
             }
-            if (view != null) view.PieceLanded -= HandlePieceLanded;
+            if (view != null)
+            {
+                view.PieceLanded -= HandlePieceLanded;
+                view.PieceMoveStarted -= HandlePieceMoveStarted;
+            }
             StopAll();
+            StopSlide(0f);
         }
 
         void OnDestroy()
@@ -129,20 +148,60 @@ namespace WizardChess.Player
             if (mover != null) tracking = StartCoroutine(TrackOffView(mover.transform));
         }
 
+        // 기물이 움직이기 시작: 이동 소리를 그 기물에서 낸다 (내 수·상대 수 모두, 잡는 수는 잡기 연출 소리가 대신)
+        void HandlePieceMoveStarted(GameObject piece, MoveInfo info, float seconds)
+        {
+            StopSlide(slideFadeOut);
+            if (piece == null || info.IsCapture) return;
+            AudioSource source = Sound.PlayAt(SoundIds.Move, piece.transform.position + Vector3.up * 0.3f);
+            if (source == null || source.clip == null) return;
+            source.time = Mathf.Min(slideSkipLead, source.clip.length - 0.01f);   // 앞쪽 무음 건너뛰기
+            slideSource = source;
+            slideClip = source.clip;
+            slidePiece = piece.transform;
+        }
+
+        void Update()
+        {
+            // 이동 소리가 움직이는 기물을 따라간다 (3D: 고개를 돌려 찾을 수 있게)
+            if (slideSource != null && slidePiece != null && slideSource.clip == slideClip)
+                slideSource.transform.position = slidePiece.position + Vector3.up * 0.3f;
+        }
+
         void HandlePieceLanded(int x, int y, bool isPlayerMove)
         {
-            if (isPlayerMove || !pending.HasValue || before == null || boarding == null || !boarding.Geometry.IsValid) return;
+            StopSlide(slideFadeOut);   // 내려앉는 순간 이동 소리를 끊는다
+            if (isPlayerMove || !pending.HasValue || boarding == null || !boarding.Geometry.IsValid) return;
             Move m = pending.Value;
             Vector3 pos = boarding.Geometry.SquareTopWorld(x, y);
             StartCoroutine(Ripple(pos, boarding.Geometry.SquareSizeWorld));
+            // 상대 캐슬링: 킹이 닿을 때 캐슬링 소리 (기획 #9 CH-04)
+            if (m.IsCastle && x == m.ToX && y == m.ToY) Sound.PlayAt(SoundIds.Castle, pos);
+        }
 
-            // 착지 소리는 그 칸에서 (기획 #9 CH-01 "AI 기물 도착"). 잡는 수는 깨짐 소리가, 체크가 되는 수는 체크 소리가 대신한다
-            if (x != m.ToX || y != m.ToY) { Sound.PlayAt(SoundIds.Move, pos); return; }   // 캐슬링의 룩
-            bool capture = m.IsEnPassant || !before[m.ToX, m.ToY].IsEmpty;
-            Board after = before.Clone();
-            after.MakeMove(m);
-            if (capture || after.IsInCheck(after.SideToMove)) return;
-            Sound.PlayAt(m.IsCastle ? SoundIds.Castle : SoundIds.Move, pos);
+        void StopSlide(float fade)
+        {
+            if (slideSource != null && slideSource.clip == slideClip && slideSource.isPlaying)
+            {
+                if (fade > 0f && isActiveAndEnabled) StartCoroutine(FadeOut(slideSource, slideClip, fade));
+                else slideSource.Stop();
+            }
+            slideSource = null;
+            slideClip = null;
+            slidePiece = null;
+        }
+
+        static IEnumerator FadeOut(AudioSource source, AudioClip clip, float seconds)
+        {
+            float v0 = source.volume;
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                // 그 사이 다른 소리가 이 소스를 쓰기 시작했으면 손대지 않는다
+                if (source == null || source.clip != clip || !source.isPlaying) yield break;
+                source.volume = v0 * (1f - t / seconds);
+                yield return null;
+            }
+            if (source != null && source.clip == clip) { source.Stop(); source.volume = v0; }
         }
 
         void HandleBoardChanged()

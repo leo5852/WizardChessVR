@@ -135,7 +135,8 @@ namespace WizardChess.Player
         }
 
         /// <summary>
-        /// 걸어서 둔 수의 확정 소리 (기획 #3 "확정 소리", #9 CH-01 "내 수 확인"). 캐슬링이면 CH-04.
+        /// 걸어서 둔 수의 확정 소리 (기획 #3 "확정 소리", #9). 캐슬링이면 CH-04.
+        /// 보통 수의 이동 소리(CH-01)는 기물이 움직이는 동안 OpponentTurnFx가 내고 내려앉을 때 끊는다 (여기서 따로 내면 7초짜리가 겹친다).
         /// 잡는 수는 캡처 연출(휘두르기·깨짐)이, 체크가 되는 수는 하늘 음성의 체크 소리가 대신하므로 null.
         /// </summary>
         static string ConfirmSound(GameFlow flow, Move m)
@@ -145,7 +146,7 @@ namespace WizardChess.Player
             Board after = before.Clone();
             after.MakeMove(m);
             if (after.IsInCheck(after.SideToMove)) return null;
-            return m.IsCastle ? SoundIds.Castle : SoundIds.Move;
+            return m.IsCastle ? SoundIds.Castle : null;
         }
 
         void Reject(string message)

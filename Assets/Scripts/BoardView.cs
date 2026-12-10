@@ -83,6 +83,12 @@ namespace WizardChess
         /// </summary>
         public event System.Action<int, int, bool> PieceLanded;
 
+        /// <summary>
+        /// 기물이 움직이기 시작함 (기물 오브젝트, 이 수의 정보, 걸리는 시간 초). 움직이는 소리처럼 이동 동안 따라가는 연출이 받는다.
+        /// 캐슬링은 킹과 룩이 차례로 한 번씩.
+        /// </summary>
+        public event System.Action<GameObject, MoveInfo, float> PieceMoveStarted;
+
         [Header("상태 표시")]
         [Tooltip("상태 표시용 텍스트 (선택 사항)")]
         [SerializeField] TMPro.TMP_Text statusText;
@@ -478,8 +484,8 @@ namespace WizardChess
             pieceObjects[m.FromX, m.FromY] = null;
             pieceObjects[info.CaptureX, info.CaptureY] = null;
 
-            if (info.IsPlayerMove) yield return AnimatePiece(mover, m.ToX, m.ToY);
-            else yield return AnimateOpponentPiece(mover, info.Mover.Type, m.ToX, m.ToY);
+            if (info.IsPlayerMove) yield return AnimatePiece(mover, m.ToX, m.ToY, info);
+            else yield return AnimateOpponentPiece(mover, info.Mover.Type, m.ToX, m.ToY, info);
             PieceLanded?.Invoke(m.ToX, m.ToY, info.IsPlayerMove);
 
             if (captured != null) Destroy(captured);
@@ -492,16 +498,18 @@ namespace WizardChess
                 var rook = pieceObjects[rookFrom, rank];
                 pieceObjects[rookFrom, rank] = null;
                 // 상대 캐슬링: 킹이 2칸 미끄러진 뒤 룩이 킹을 넘어 옆 칸으로 미끄러진다 (기획 #8)
-                if (info.IsPlayerMove) yield return AnimatePiece(rook, rookTo, rank);
-                else yield return AnimateOpponentPiece(rook, PieceType.Rook, rookTo, rank);
+                if (info.IsPlayerMove) yield return AnimatePiece(rook, rookTo, rank, info);
+                else yield return AnimateOpponentPiece(rook, PieceType.Rook, rookTo, rank, info);
+                PieceLanded?.Invoke(rookTo, rank, info.IsPlayerMove);
                 pieceObjects[rookTo, rank] = rook;
             }
             // 보드 반영, 승진 모델 교체, FEN 로그, 상태 텍스트는 GameFlow 이벤트를 받아 처리한다.
         }
 
-        IEnumerator AnimatePiece(GameObject piece, int toX, int toY)
+        IEnumerator AnimatePiece(GameObject piece, int toX, int toY, MoveInfo info)
         {
             var cell = piece.GetComponent<BoardCell>();
+            PieceMoveStarted?.Invoke(piece, info, moveDuration);
             Vector3 start = piece.transform.localPosition;
             Vector3 end = SquareCenter(toX, toY) + cell.PlacementOffset;
 
@@ -521,7 +529,7 @@ namespace WizardChess
         /// 상대 기물 이동 (기획 #8): 순간이동하지 않고 바닥 위를 미끄러진다. 폰·킹 한 칸 0.8초, 멀리 갈수록 조금 길게(최대 1.5초),
         /// 도착하면 살짝 내려앉는다. 나이트는 1초 동안 머리 높이보다 높게 포물선으로 뛰어넘는다.
         /// </summary>
-        IEnumerator AnimateOpponentPiece(GameObject piece, PieceType type, int toX, int toY)
+        IEnumerator AnimateOpponentPiece(GameObject piece, PieceType type, int toX, int toY, MoveInfo info)
         {
             if (piece == null) yield break;
             var cell = piece.GetComponent<BoardCell>();
@@ -536,6 +544,7 @@ namespace WizardChess
             float lift = opponentSlideLift / worldPerLocal;
             float arc = knightArcHeight / worldPerLocal;
             const float SettleFrom = 0.85f;   // 마지막 15%에 내려앉는다
+            PieceMoveStarted?.Invoke(piece, info, seconds);
 
             for (float t = 0f; t < 1f; )
             {
