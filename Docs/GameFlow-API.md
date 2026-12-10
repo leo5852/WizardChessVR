@@ -37,6 +37,8 @@ public class CaptureCinematic : MonoBehaviour, IMovePresenter {
 - `AI` (get/set): 상대 AI 바꾸기 (튜토리얼은 `ScriptedAI`)
 - `PlayerMoveFilter` (`Func<Move,bool>`): 플레이어 수를 더 거를 조건(튜토리얼). false면 `TrySubmitPlayerMove`가 거부
 - 일시정지 중(`GamePause.IsPaused`)에는 `TrySubmitPlayerMove`가 false
+- 판의 첫 수가 AI면(플레이어가 흑) 생각 시간 `firstMoveExtraThink`(1초) 더
+- `BoardView`: 상대 수는 미끄러지듯 0.8~1.5초(나이트 포물선 1초), 이벤트 `PieceLanded(x, y, isPlayerMove)`
 
 ## 수 두기
 - `GameFlow.TrySubmitPlayerMove(Move)` → 합법수이고 내 차례면 true. from/to/promotion만 비교하므로 직접 만든 Move도 된다(걷기 이동, 음성).

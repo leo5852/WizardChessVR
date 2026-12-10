@@ -61,8 +61,27 @@ namespace WizardChess
         [Header("기물 (도형/색)")]
         [SerializeField] Color whitePieceColor = new Color(0.95f, 0.93f, 0.88f);
         [SerializeField] Color blackPieceColor = new Color(0.15f, 0.15f, 0.18f);
-        [Tooltip("기물 이동 애니메이션 시간(초)")]
+        [Tooltip("기물 이동 애니메이션 시간(초). 내 수에 쓴다 (상대 수는 아래 '상대 수 이동')")]
         [SerializeField] float moveDuration = 0.4f;
+
+        [Header("상대 수 이동 (기획 #8 AI 턴 연출)")]
+        [Tooltip("한 칸 가는 시간 (초). 폰·킹 0.8초")]
+        [SerializeField] float opponentMoveShort = 0.8f;
+        [Tooltip("한 칸 더 갈 때마다 늘어나는 시간 (초). 룩·비숍·퀸은 멀리 갈수록 조금 길어진다")]
+        [SerializeField] float opponentMovePerSquare = 0.12f;
+        [Tooltip("가장 긴 이동 시간 (초)")]
+        [SerializeField] float opponentMoveMax = 1.5f;
+        [Tooltip("나이트 이동 시간 (초). 포물선으로 뛰어넘는다")]
+        [SerializeField] float opponentKnightSeconds = 1f;
+        [Tooltip("나이트가 뛰어넘을 때 가장 높은 곳 (월드 m, 바닥에서). 서 있는 내 머리보다 충분히 높게")]
+        [SerializeField] float knightArcHeight = 2.6f;
+        [Tooltip("미끄러지는 동안 바닥에서 뜨는 높이 (월드 m). 도착하면 살짝 내려앉는다")]
+        [SerializeField] float opponentSlideLift = 0.05f;
+
+        /// <summary>
+        /// 기물이 칸에 내려앉음 (x, y, 플레이어 수인지). 착지 소리·바닥 파동 같은 연출이 받는다.
+        /// </summary>
+        public event System.Action<int, int, bool> PieceLanded;
 
         [Header("상태 표시")]
         [Tooltip("상태 표시용 텍스트 (선택 사항)")]
@@ -459,7 +478,9 @@ namespace WizardChess
             pieceObjects[m.FromX, m.FromY] = null;
             pieceObjects[info.CaptureX, info.CaptureY] = null;
 
-            yield return AnimatePiece(mover, m.ToX, m.ToY);
+            if (info.IsPlayerMove) yield return AnimatePiece(mover, m.ToX, m.ToY);
+            else yield return AnimateOpponentPiece(mover, info.Mover.Type, m.ToX, m.ToY);
+            PieceLanded?.Invoke(m.ToX, m.ToY, info.IsPlayerMove);
 
             if (captured != null) Destroy(captured);
             pieceObjects[m.ToX, m.ToY] = mover;
@@ -470,7 +491,9 @@ namespace WizardChess
                 int rookFrom = m.ToX == 6 ? 7 : 0, rookTo = m.ToX == 6 ? 5 : 3;
                 var rook = pieceObjects[rookFrom, rank];
                 pieceObjects[rookFrom, rank] = null;
-                yield return AnimatePiece(rook, rookTo, rank);
+                // 상대 캐슬링: 킹이 2칸 미끄러진 뒤 룩이 킹을 넘어 옆 칸으로 미끄러진다 (기획 #8)
+                if (info.IsPlayerMove) yield return AnimatePiece(rook, rookTo, rank);
+                else yield return AnimateOpponentPiece(rook, PieceType.Rook, rookTo, rank);
                 pieceObjects[rookTo, rank] = rook;
             }
             // 보드 반영, 승진 모델 교체, FEN 로그, 상태 텍스트는 GameFlow 이벤트를 받아 처리한다.
@@ -491,6 +514,51 @@ namespace WizardChess
                 piece.transform.localPosition = p;
                 yield return null;
             }
+            cell.SetSquare(toX, toY);
+        }
+
+        /// <summary>
+        /// 상대 기물 이동 (기획 #8): 순간이동하지 않고 바닥 위를 미끄러진다. 폰·킹 한 칸 0.8초, 멀리 갈수록 조금 길게(최대 1.5초),
+        /// 도착하면 살짝 내려앉는다. 나이트는 1초 동안 머리 높이보다 높게 포물선으로 뛰어넘는다.
+        /// </summary>
+        IEnumerator AnimateOpponentPiece(GameObject piece, PieceType type, int toX, int toY)
+        {
+            if (piece == null) yield break;
+            var cell = piece.GetComponent<BoardCell>();
+            Vector3 start = piece.transform.localPosition;
+            Vector3 end = SquareCenter(toX, toY) + cell.PlacementOffset;
+            // 월드 m → 이 보드의 로컬 길이 (보드는 플레이 공간에 맞춰 크게 늘어나 있다)
+            float worldPerLocal = piece.transform.parent != null ? Mathf.Max(1e-4f, piece.transform.parent.lossyScale.y) : 1f;
+            float squares = Vector3.Distance(new Vector3(start.x, 0f, start.z), new Vector3(end.x, 0f, end.z)) / Mathf.Max(1e-4f, squareSize);
+            bool knight = type == PieceType.Knight;
+            float seconds = knight ? opponentKnightSeconds
+                          : Mathf.Clamp(opponentMoveShort + Mathf.Max(0f, squares - 1f) * opponentMovePerSquare, opponentMoveShort, opponentMoveMax);
+            float lift = opponentSlideLift / worldPerLocal;
+            float arc = knightArcHeight / worldPerLocal;
+            const float SettleFrom = 0.85f;   // 마지막 15%에 내려앉는다
+
+            for (float t = 0f; t < 1f; )
+            {
+                t = Mathf.Min(1f, t + Time.deltaTime / Mathf.Max(0.05f, seconds));
+                Vector3 p;
+                if (knight)
+                {
+                    p = Vector3.Lerp(start, end, Mathf.SmoothStep(0f, 1f, t));
+                    p.y += Mathf.Sin(t * Mathf.PI) * arc;
+                }
+                else
+                {
+                    // 미끄러지듯: 일정하게 가다가(양끝만 부드럽게) 도착하면 살짝 내려앉는다
+                    float move = Mathf.Clamp01(t / SettleFrom);
+                    p = Vector3.Lerp(start, end, Mathf.SmoothStep(0f, 1f, move));
+                    float rise = Mathf.Clamp01(t / 0.12f);
+                    float settle = t < SettleFrom ? 1f : 1f - Mathf.Pow((t - SettleFrom) / (1f - SettleFrom), 2f);
+                    p.y += lift * Mathf.Min(rise, settle);
+                }
+                piece.transform.localPosition = p;
+                yield return null;
+            }
+            piece.transform.localPosition = end;
             cell.SetSquare(toX, toY);
         }
 

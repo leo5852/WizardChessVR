@@ -106,6 +106,18 @@ namespace WizardChess.Player
 
         public bool IsShowing(string message) => root != null && root.gameObject.activeSelf && text.text == message;
 
+        /// <summary>지금 떠 있는(또는 마지막으로 띄운) 문구</summary>
+        public string CurrentText => text != null ? text.text : null;
+
+        /// <summary>
+        /// 떠 있는 문구의 글자만 바꾼다 (다시 펼치거나 폭을 맞추지 않는다). 글자 수가 같은 짧은 변화(점 깜빡임 등)용.
+        /// </summary>
+        public void SetTextInPlace(string message)
+        {
+            if (!IsVisible) return;
+            text.text = message;
+        }
+
         /// <summary>무엇이든 문구가 떠 있는지</summary>
         public bool IsVisible => root != null && root.gameObject.activeSelf;
 

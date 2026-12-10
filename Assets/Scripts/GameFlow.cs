@@ -33,6 +33,8 @@ namespace WizardChess
         [SerializeField] float aiThinkDelay = 0.3f;
         [Tooltip("AI가 수를 일찍 정해도 상대 차례 시작부터 이만큼(초)은 생각하는 모습(상대 킹 위 마법진)을 보여 준다 (기획 #8 \"최소 1.5초\")")]
         [SerializeField] float minAiThinkTime = 1.5f;
+        [Tooltip("판의 첫 수가 AI 차례면(내가 흑) 생각하는 모습을 이만큼(초) 더 보여 준다. 탑승 블링크 직후라 \"상대 차례\"를 알아챌 틈을 준다 (기획 #8)")]
+        [SerializeField] float firstMoveExtraThink = 1f;
 
         [Header("디버그 (컴포넌트 ⋮ 메뉴의 \"디버그/...\"에서 사용, Play 중에만)")]
         [Tooltip("\"디버그/FEN으로 시작\"에 쓸 배치. 진영은 Player Color를 따른다")]
@@ -422,7 +424,8 @@ namespace WizardChess
             var task = ai.ChooseMoveAsync(board.Clone());
             yield return new WaitUntil(() => task.IsCompleted);
             // 바로 답해도 최소 시간은 생각하는 모습을 보여 준다. 너무 빨리 두면 내 수를 제대로 봤는지 의심스럽다 (기획 #8)
-            float left = minAiThinkTime - (Time.time - thinkStart);
+            float minThink = minAiThinkTime + (playedMoves.Count == 0 && historyBoard == board ? firstMoveExtraThink : 0f);
+            float left = minThink - (Time.time - thinkStart);
             if (left > 0f) yield return new WaitForSeconds(left);
 
             Move? move = task.IsFaulted ? null : task.Result;

@@ -130,6 +130,7 @@ namespace WizardChess.Player
         void Awake()
         {
             ResolveReferences();
+            if (GetComponent<OpponentTurnFx>() == null) gameObject.AddComponent<OpponentTurnFx>();   // 상대 턴 연출 (기획 #8)
         }
 
         void OnEnable()
@@ -536,7 +537,8 @@ namespace WizardChess.Player
         {
             if (side != gameFlow.PlayerColor)
             {
-                ShowHint("상대 차례", 1.5f, HintStyle.Default);
+                // 내가 흑이라 판의 첫 수가 상대 차례면 1초 더 길게 보여 준다 (기획 #8 "첫 수")
+                ShowHint("상대 차례", gameFlow.PlayedMoves.Count == 0 ? 2.5f : 1.5f, HintStyle.Default);
                 return;
             }
 

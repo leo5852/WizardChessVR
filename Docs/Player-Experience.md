@@ -71,6 +71,7 @@ BoardView·GameFlow·ChessScene은 수정하지 않는다. 모두 `Assets/Script
 | `MagicOrb` | 비숍 빛 구체: 지팡이 끝 → 잡힐 기물 주위 두 바퀴 → 내리꽂힘 (진영 색, 점광원·꼬리) |
 | `ScrollPanel` · `ScrollBackdrop` · `UiTheme` | UI 공통: 양피지 스크롤 위 잉크 글자 (안내 바, 바닥 글자, 차례 표시). 테마가 없으면 예전 모양 |
 | `BoardGeometry` | 칸 좌표 ↔ 월드·로컬 위치, 칸의 기물 오브젝트 찾기 |
+| `OpponentTurnFx` | 상대 턴 연출(기획 #8): 생각 중 점 세 개, 착지 소리·파동, 노란 칸(출발·도착)·체크 빨간 칸, 상대 수 문장, 시야 밖 화살표. `PlayerBoarding`이 붙인다 |
 | `GamePause` | 일시정지 상태(static). 입력 쪽은 `GamePause.IsPaused`면 버튼을 무시 |
 | `PauseMenu` (Lobby) | 일시정지 메뉴: 재개·저장·기권·타이틀로 (튜토리얼: 재개·건너뛰기·타이틀로), 방 어둡게, BGM 줄임, `Time.timeScale = 0` |
 | `ConfirmDialog` · `MenuUi` (UI) | 확인 창(예·아니오, 빨간 테두리) / 메뉴 화면 만들기 도구(양피지 버튼·글자·항상 위에 그리기) |
