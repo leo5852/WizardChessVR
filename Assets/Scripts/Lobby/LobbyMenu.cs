@@ -69,8 +69,12 @@ namespace WizardChess.Lobby
         public static bool IsShowing { get; private set; }
         /// <summary>대기 공간에서 시작한 판의 난이도 (해금 기록용)</summary>
         public static Difficulty CurrentDifficulty { get; private set; }
-        /// <summary>씬을 다시 불러온 뒤 타이틀 대신 대국 설정을 이 난이도로 띄운다 (튜토리얼을 마치거나 건너뛸 때)</summary>
+        /// <summary>씬을 다시 불러온 뒤 타이틀 대신 대국 설정을 이 난이도로 띄운다 (튜토리얼을 마치거나 건너뛸 때, 결과 화면의 난이도 선택)</summary>
         public static Difficulty? OpenSetupOnLoad { get; set; }
+        /// <summary>씬을 다시 불러온 뒤 메뉴 없이 바로 이 난이도·진영으로 새 판을 시작한다 (결과 화면의 재대결)</summary>
+        static (Difficulty difficulty, PieceColor color)? rematchOnLoad;
+        /// <summary>대국 설정에서 마지막으로 고른 진영 (씬을 다시 불러와도 그대로)</summary>
+        static Side lastSide = Side.White;
 
         enum Side { White, Black, Random }
 
@@ -80,6 +84,8 @@ namespace WizardChess.Lobby
         Canvas canvas;
         CanvasGroup titleGroup, setupGroup, resultGroup;
         TMP_Text resultTitle, resultDetail, resultUnlock;
+        LobbyButton levelButton;
+        Difficulty? lastOpened;   // 방금 열린 난이도 (결과 화면의 난이도 선택이 그 단계를 골라 둔다)
         LobbyButton continueButton, tutorialButton, startButton;
         readonly LobbyButton[] cards = new LobbyButton[DifficultyInfo.Count];
         readonly Image[] cardLocks = new Image[DifficultyInfo.Count];
@@ -154,6 +160,17 @@ namespace WizardChess.Lobby
 
             if (canvas == null) Build();
             PlaceInFront(head);
+            chosenSide = lastSide;
+            if (rematchOnLoad.HasValue)
+            {
+                // 재대결: 메뉴 없이 같은 난이도·진영으로 바로. 떠다니던 기물이 다시 내려앉고 탑승 기물은 다시 고른다 (기획 #1·#4)
+                var r = rematchOnLoad.Value;
+                rematchOnLoad = null;
+                chosen = r.difficulty;
+                Debug.Log("[WizardChess 대기 공간] 재대결");
+                StartGameWith(r.difficulty, r.color, false);
+                yield break;
+            }
             if (OpenSetupOnLoad.HasValue)
             {
                 // 튜토리얼을 마치거나 건너뛰면 대국 설정으로, 쉬움을 골라 둔다 (기획 #7)
@@ -352,6 +369,7 @@ namespace WizardChess.Lobby
         void OnChooseSide(Side s)
         {
             chosenSide = s;
+            lastSide = s;
             RefreshSetup();
         }
 
@@ -361,22 +379,27 @@ namespace WizardChess.Lobby
             PieceColor color = chosenSide == Side.White ? PieceColor.White
                              : chosenSide == Side.Black ? PieceColor.Black
                              : (Random.value < 0.5f ? PieceColor.White : PieceColor.Black);
+            StartGameWith(chosen, color, chosenSide == Side.Random);
+        }
 
-            ConfigureAi(chosen);
+        /// <summary>새 판을 시작한다 (대국 설정의 시작, 재대결). announceSide면 랜덤으로 정해진 진영을 알린다</summary>
+        void StartGameWith(Difficulty difficulty, PieceColor color, bool announceSide)
+        {
+            ConfigureAi(difficulty);
 
-            CurrentDifficulty = chosen;
+            CurrentDifficulty = difficulty;
             startedFromLobby = true;
             // 새 게임을 시작하면 대국 저장은 지워지고, 이 판을 내 턴마다 새로 저장한다 (기획 #7)
             GameSave.Delete();
             GameSaver.Active = true;
-            GameSaver.CurrentDifficulty = chosen;
-            Debug.Log("[WizardChess 대기 공간] 대국 시작: " + DifficultyInfo.Name(chosen) + ", " + (color == PieceColor.White ? "백" : "흑")
-                      + (chosenSide == Side.Random ? " (랜덤)" : ""));
+            GameSaver.CurrentDifficulty = difficulty;
+            Debug.Log("[WizardChess 대기 공간] 대국 시작: " + DifficultyInfo.Name(difficulty) + ", " + (color == PieceColor.White ? "백" : "흑")
+                      + (announceSide ? " (랜덤)" : ""));
 
             LeaveLobby();
             if (!gameFlow.StartNewGame(color)) return;
             // 진영이 랜덤이면 정해진 진영을 알린다 (기획 #4)
-            if (chosenSide == Side.Random)
+            if (announceSide)
             {
                 var hint = FindAnyObjectByType<PlayerBoarding>()?.Hint;
                 if (hint != null) hint.Show(color == PieceColor.White ? "당신은 백입니다" : "당신은 흑입니다", 2.5f, HintStyle.Default);
@@ -430,9 +453,11 @@ namespace WizardChess.Lobby
 
             // 이긴 판만 해금으로 친다 (진 판, 기권, 무승부는 아님)
             string unlock = null;
+            lastOpened = null;
             if (won && startedFromLobby)
             {
                 Difficulty? opened = GameProgress.RecordWin(CurrentDifficulty);
+                lastOpened = opened;
                 unlock = opened.HasValue ? WithSubject(DifficultyInfo.Name(opened.Value)) + " 열렸습니다"
                        : CurrentDifficulty == Difficulty.Master ? "모든 단계를 이겼습니다" : null;
                 Debug.Log("[WizardChess 대기 공간] 승리 기록: " + DifficultyInfo.Name(CurrentDifficulty) + (unlock != null ? " → " + unlock : ""));
@@ -447,7 +472,7 @@ namespace WizardChess.Lobby
 
         Coroutine resultRoutine;
 
-        // 결과 화면: 잠깐 판을 보여 준 뒤 머리 앞에 띄운다. "타이틀로"를 누르면 씬을 다시 불러 대기 공간부터
+        // 결과 화면: 잠깐 판을 보여 준 뒤 머리 앞에 띄운다. 재대결·난이도 선택·타이틀로 모두 씬을 다시 불러 대기 공간부터 (재대결은 메뉴 없이 바로 시작)
         IEnumerator ShowResult(string title, string detail, string unlock)
         {
             yield return new WaitForSeconds(resultDelay);
@@ -455,6 +480,8 @@ namespace WizardChess.Lobby
             resultTitle.text = title;
             resultDetail.text = detail;
             resultUnlock.text = unlock ?? "";
+            // 새 단계가 열렸으면 난이도 선택 버튼을 강조해 바로 새 단계로 가도록 이끈다 (기획 #7)
+            levelButton.Selected = lastOpened.HasValue;
             IsShowing = true;   // 지휘 패널 입력을 막는다 (다시 열리지 않는다)
             // 열려 있던 지휘 패널은 결과 화면과 겹치므로 닫는다
             var panel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
@@ -673,10 +700,28 @@ namespace WizardChess.Lobby
             NewMenuButton("Quit", page, "종료", 0f, 458f, 380f, 84f, OnQuit);
         }
 
-        // 결과: 양피지 위에 승리/패배/무승부, 난이도·끝난 이유, 해금 안내, 타이틀로 버튼
+        // ───────────────────────── 결과 화면 버튼 (기획 #1·#4·#7) ─────────────────────────
+
+        /// <summary>재대결: 같은 난이도·진영으로 다시. 씬을 다시 불러 기물이 다시 내려앉고 탑승 기물은 다시 고른다</summary>
+        void OnRematch()
+        {
+            if (returning) return;
+            rematchOnLoad = (CurrentDifficulty, gameFlow.PlayerColor);
+            ReturnToTitle();
+        }
+
+        /// <summary>난이도 선택: 대국 설정으로. 새 단계가 열렸으면 그 단계를 골라 둔다</summary>
+        void OnChooseLevel()
+        {
+            if (returning) return;
+            OpenSetupOnLoad = lastOpened ?? CurrentDifficulty;
+            ReturnToTitle();
+        }
+
+        // 결과: 양피지 위에 승리/패배/무승부, 난이도·끝난 이유, 해금 안내, 재대결·난이도 선택·타이틀로 버튼
         void BuildResult(RectTransform page)
         {
-            const float w = 640f, h = 480f, top = 100f;
+            const float w = 640f, h = 560f, top = 100f;
             if (theme != null && theme.scrollSprite != null)
             {
                 var paper = NewImage("Paper", page, Color.white, theme.scrollSprite);
@@ -692,7 +737,10 @@ namespace WizardChess.Lobby
             Place(resultDetail.rectTransform, 0f, top + 160f, w - 120f, 100f);
             resultUnlock = NewText("Unlock", page, 32f, true, new Color(0.55f, 0.18f, 0.06f));
             Place(resultUnlock.rectTransform, 0f, top + 262f, w - 120f, 40f);
-            NewMenuButton("ToTitle", page, "타이틀로", 0f, top + h - 140f, 320f, 84f, ReturnToTitle);
+            // 윗줄: 재대결 · 난이도 선택, 아랫줄: 타이틀로
+            NewMenuButton("Rematch", page, "재대결", -130f, top + 320f, 240f, 80f, OnRematch);
+            levelButton = NewMenuButton("ChooseLevel", page, "난이도 선택", 130f, top + 320f, 240f, 80f, OnChooseLevel);
+            NewMenuButton("ToTitle", page, "타이틀로", 0f, top + 414f, 240f, 80f, ReturnToTitle);
         }
 
         // 대국 설정: 난이도 카드 한 줄, 진영 버튼 세 개, 맨 아래 시작·튜토리얼 (기획 #4)
