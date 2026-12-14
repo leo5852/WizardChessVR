@@ -131,11 +131,13 @@ namespace WizardChess.Player
         {
             ResolveReferences();
             if (GetComponent<OpponentTurnFx>() == null) gameObject.AddComponent<OpponentTurnFx>();   // 상대 턴 연출 (기획 #8)
+            if (GetComponent<StickLocomotion>() == null) gameObject.AddComponent<StickLocomotion>();   // 왼손 스틱 이동 (12-14 사용자 요청)
         }
 
         void OnEnable()
         {
             ResolveReferences();
+            RoomBoardPlacer.PlayerShifted += HandlePlayerShifted;
             if (gameFlow == null) return;
             gameFlow.AddPresenter(this);
             gameFlow.AddStartGate(this);
@@ -147,6 +149,7 @@ namespace WizardChess.Player
 
         void OnDisable()
         {
+            RoomBoardPlacer.PlayerShifted -= HandlePlayerShifted;
             if (gameFlow == null) return;
             gameFlow.RemovePresenter(this);
             gameFlow.RemoveStartGate(this);
@@ -783,7 +786,7 @@ namespace WizardChess.Player
             RefreshBoardedMark();
         }
 
-        /// <summary>(블링크로 어두운 동안 부른다) 보드를 수평으로 옮겨 worldPoint가 내가 보는 방향 정면 distance(m)에 오게 한다. 방향은 그대로.</summary>
+        /// <summary>(블링크로 어두운 동안 부른다) worldPoint가 내가 보는 방향 정면 distance(m)에 오게 한다 (큰 판이면 플레이어를, 예전 방식이면 보드를 옮긴다). 방향은 그대로.</summary>
         public void PlaceBoardSoPointIsAhead(Vector3 worldPoint, float distance)
         {
             if (Head == null || placer == null || !placer.Geometry.IsValid) return;
@@ -792,10 +795,24 @@ namespace WizardChess.Player
             Vector3 want = Head.position + fwd * distance;
             Vector3 delta = want - worldPoint;
             delta.y = 0f;
-            placer.Geometry.Board.position += delta;
+            if (placer.MovesPlayer) placer.MovePlayerBy(-delta);   // 큰 판: 판은 두고 플레이어를 옮긴다
+            else placer.Geometry.Board.position += delta;
         }
 
-        /// <summary>(블링크로 어두운 동안 부른다) (x, y) 칸이 발밑에 오도록 보드를 옮긴다.</summary>
+        Transform commandPanelCanvas;
+
+        // 플레이어가 옮겨지면(블링크·스틱) 공중에 놓인 지휘 패널도 같은 만큼 따라온다 (패널은 열 때만 자리를 잡는다)
+        void HandlePlayerShifted(Vector3 delta)
+        {
+            if (commandPanelCanvas == null)
+            {
+                var panel = FindAnyObjectByType<WizardChess.Command.CommandPanel>();
+                if (panel != null) commandPanelCanvas = panel.transform.Find("CommandPanelCanvas");
+            }
+            if (commandPanelCanvas != null) commandPanelCanvas.position += delta;
+        }
+
+        /// <summary>(블링크로 어두운 동안 부른다) (x, y) 칸이 발밑에 오게 한다 (큰 판이면 플레이어를 옮긴다).</summary>
         public void MoveSquareUnderHead(int x, int y)
         {
             if (placer != null && Head != null) placer.MoveSquareUnder(Head.position, x, y);

@@ -62,6 +62,25 @@ namespace WizardChess.Player
         /// 예전 방식(fitToRoom, 판을 영역 가운데에)이면 0.
         /// </summary>
         public float StartBehindDistance => fitToRoom ? 0f : startBehindRanks * SquareSize;
+
+        /// <summary>
+        /// 블링크로 자리를 옮길 때 판 대신 플레이어(XR Origin)를 옮기는지. 큰 판(고정 크기)이면 true:
+        /// 판은 홀 안 제자리에 두고 플레이어가 움직인다 (스틱 이동을 넣으며 12-14에 바꿈. 판이 홀 벽 쪽으로 밀려나지 않게).
+        /// 예전 방식(fitToRoom)은 판을 옮긴다.
+        /// </summary>
+        public bool MovesPlayer => !fitToRoom;
+
+        /// <summary>플레이어(XR Origin)가 수평으로 옮겨짐. 인자는 옮긴 거리. 공중에 놓인 화면(지휘 패널, 안내 바 등)이 같이 따라온다</summary>
+        public static event System.Action<Vector3> PlayerShifted;
+
+        /// <summary>플레이어(XR Origin)를 수평으로 옮긴다 (블링크, 스틱 이동). 머리와 손이 같이 움직인다</summary>
+        public void MovePlayerBy(Vector3 delta)
+        {
+            delta.y = 0f;
+            if (xrOrigin == null || delta.sqrMagnitude < 1e-10f) return;
+            xrOrigin.transform.position += delta;
+            PlayerShifted?.Invoke(delta);
+        }
         /// <summary>보드를 한 번이라도 깔았는지</summary>
         public bool IsPlaced { get; private set; }
         /// <summary>PlaceInRoom을 부른 횟수. 배너처럼 판 방향을 따라야 하는 것이 "다시 깔렸는지" 알아챌 때 쓴다</summary>
@@ -170,13 +189,15 @@ namespace WizardChess.Player
             board.position += target - centerTop;
         }
 
-        /// <summary>블링크: (x, y) 칸이 머리 바로 아래 오도록 보드를 수평으로 옮긴다. 회전·높이는 그대로.</summary>
+        /// <summary>블링크: (x, y) 칸이 머리 바로 아래 오게 한다. 큰 판이면 플레이어를, 예전 방식이면 보드를 수평으로 옮긴다. 회전·높이는 그대로.</summary>
         public void MoveSquareUnder(Vector3 headPosition, int x, int y)
         {
             if (!Geometry.IsValid) return;
             Vector3 delta = headPosition - Geometry.SquareTopWorld(x, y);
             delta.y = 0f;
-            Geometry.Board.position += delta;
+            // 큰 판: 판은 그대로 두고 플레이어를 그 칸 위로 옮긴다 (보이는 결과는 같다)
+            if (MovesPlayer) MovePlayerBy(-delta);
+            else Geometry.Board.position += delta;
         }
 
         /// <summary>(x, y) 칸 중앙이 플레이 영역 안에 있는지</summary>

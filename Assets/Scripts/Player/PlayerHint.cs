@@ -98,6 +98,17 @@ namespace WizardChess.Player
             Show(message, 0f, style);
         }
 
+        void OnEnable() => RoomBoardPlacer.PlayerShifted += HandlePlayerShifted;
+        void OnDisable() => RoomBoardPlacer.PlayerShifted -= HandlePlayerShifted;
+
+        // 플레이어가 옮겨지면(블링크·스틱) 안내 바도 같은 만큼 따라온다
+        void HandlePlayerShifted(Vector3 delta)
+        {
+            if (root == null) return;
+            root.position += delta;
+            if (sliding) { slideFrom += delta; slideTo += delta; }
+        }
+
         public void Hide()
         {
             if (root != null) root.gameObject.SetActive(false);

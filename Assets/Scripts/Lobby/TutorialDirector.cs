@@ -66,6 +66,15 @@ namespace WizardChess.Lobby
             if (IsRunning) Cleanup();
         }
 
+        void OnEnable() => RoomBoardPlacer.PlayerShifted += HandlePlayerShifted;
+        void OnDisable() => RoomBoardPlacer.PlayerShifted -= HandlePlayerShifted;
+
+        // 플레이어가 옮겨지면(순간이동·스틱) "다음" 버튼도 따라온다
+        void HandlePlayerShifted(Vector3 delta)
+        {
+            if (nextCanvas != null) nextCanvas.transform.position += delta;
+        }
+
         // ───────────────────────── 시작·끝 ─────────────────────────
 
         /// <summary>튜토리얼을 시작한다 (대기 공간이 부른다: "튜토리얼부터 해 볼까요?"의 시작, 대국 설정의 튜토리얼 버튼)</summary>
